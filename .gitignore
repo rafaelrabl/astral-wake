@@ -1,0 +1,11 @@
+node_modules
+dist
+.DS_Store
+.vite
+
+# Optional local sample pack and the offline build that can contain it
+/public/audio/
+/AUDIO.md
+/Astral Wake.html
+.env
+.env.*

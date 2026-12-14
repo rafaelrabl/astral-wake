@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#111535">
+  <title>Astral Wake — Eclipse Square</title>
+  <link rel="icon" href="/star.svg">
+</head>
+<body>
+  <canvas id="game" aria-label="Astral Wake, a third-person action game in Eclipse Square"></canvas>
+  <div id="vignette"></div>
+  <div id="flash"></div>
+  <main id="hud">
+    <div id="tags"></div>
+    <div id="waypoint"><svg viewBox="0 0 42 48"><path d="M21 2 38 20 21 41 4 20Z" stroke="#542f15" stroke-width="4" fill="#60401d90"/><path d="M21 2 38 20 21 41 4 20Z" fill="none" stroke="#ffe59a" stroke-width="2.4"/><path d="M21 8 24 17 31 20 24 23 21 32 18 23 11 20 18 17Z" fill="#fff3b7"/></svg><span></span></div>
+    <header>
+      <svg class="crest" viewBox="0 0 80 80" fill="none" stroke="#ffdc90">
+        <path d="M40 1 43 12 67 36 78 40 67 44 43 68 40 79 37 68 13 44 2 40 13 36 37 12Z" fill="#151d44ba" stroke-width="1.5"/>
+        <circle cx="40" cy="40" r="24" stroke-width=".8"/><circle cx="40" cy="40" r="28" stroke-width=".6" stroke-dasharray="1 3"/>
+        <path d="M36 21 A19.5 19.5 0 1 0 59 44 A17.5 17.5 0 0 1 36 21Z" fill="#ffe2a0"/>
+        <path d="M46 15 49 29 60 33 49 36 46 49 43 36 33 33 43 29Z" stroke="none" fill="#fff5c8"/>
+        <path d="M58 17 59 21 63 22 59 23 58 27 57 23 53 22 57 21Z" stroke="none" fill="#fff5c8"/>
+      </svg>
+      <div><h1>Eclipse Square</h1><div class="rule"></div><div id="goal">Approach the rift</div></div>
+    </header>
+    <nav>
+      <div id="shards" title="Star shards • Each one grants +5 max HP"><svg viewBox="0 0 24 35"><path fill="#078fc7" stroke="#d7ffff" stroke-width="1.2" d="M12 1 22 14 12 34 2 14Z"/><path fill="#78fbff" d="M12 1 15 14 12 34 2 14Z"/><path fill="#e1feff" d="M12 1 10 14 2 14Z"/><path fill="#3fd7f9" d="M15 14 22 14 12 1Z"/></svg><span id="shard-count">0</span><span class="max">/ 5</span></div>
+      <button id="sound" aria-label="Mute audio" title="Toggle sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path id="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path id="mute" d="m16 9 6 6m0-6-6 6"/></svg></button>
+      <button id="full" aria-label="Toggle fullscreen" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+      <button id="pause" aria-label="Pause and controls" title="Pause and controls (Esc)"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3.5"/></svg></button>
+    </nav>
+    <section id="boss" hidden><div>Vesper, the Hollow Crown</div><div class="bossbar"><i></i></div></section>
+    <section id="chain" hidden><strong>1</strong> <b>Hits</b></section>
+    <section id="vitals">
+      <div class="portrait">
+        <svg viewBox="0 0 120 120">
+          <defs><linearGradient id="life" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#b9ff79"/><stop offset=".5" stop-color="#66fb73"/><stop offset="1" stop-color="#00b983"/></linearGradient></defs>
+          <circle cx="60" cy="60" r="52" stroke="black" stroke-width="15"/>
+          <circle cx="60" cy="60" r="52" stroke="#293335" stroke-width="10"/>
+          <circle id="life-arc" cx="60" cy="60" r="52" pathLength="100" stroke="url(#life)" stroke-width="10" stroke-dasharray="83 100" transform="rotate(181 60 60)"/>
+          <circle cx="60" cy="60" r="58.5" stroke="#bfcbd2" stroke-width="1"/>
+          <circle cx="60" cy="60" r="45" stroke="#ccd5ed" stroke-width="1"/>
+        </svg><img src="/art/riven.webp" alt=""><i></i></div>
+      <div class="meters">
+        <div class="numbers"><b>HP</b><span id="health">100</span><small id="capacity">/ 100</small></div>
+
+        <div class="bar mp"><div><i></i></div></div>
+        <div class="numbers mana"><b>MP</b><span id="energy">60</span><small>/ 60</small></div>
+      </div>
+    </section>
+    <aside id="skills">
+      <div class="cmd-title">Commands</div>
+      <svg class="thorns" viewBox="0 0 42 204" fill="none" stroke="#cfddff">
+        <path d="M37 34 10 5 15 26 5 15 12 41 2 34 14 66 11 97 4 86 13 117 8 153 1 173 12 168 5 189 24 177 9 201 37 179 28 174 17 158 24 130 11 150 20 112 13 90 18 68 14 41 21 51 18 30Z" stroke-width="1" fill="#222b3b"/>
+        <path d="M10 5 21 30 37 34ZM13 119 10 167 20 150ZM10 200 27 175 36 179ZM5 17 21 51 11 42Z" stroke="none" fill="#c6d9eb"/>
+        <path d="M8 78 14 88 8 105 3 88Z" fill="#ee5a64"/>
+      </svg>
+      <button data-action="jump" aria-label="Double jump" title="Double jump (Space)">
+        <div><svg viewBox="0 0 48 48"><path d="M7 39Q22 28 22 12L43 4Q40 13 27 17L41 14Q36 23 24 23L35 22Q29 29 20 29L27 29 17 34Z" fill="currentColor"/><path d="m8 42 5-10M9 27l1-6 6-2-6-2-1-6-2 6-5 2 5 2Z" fill="currentColor" stroke="currentColor" stroke-width="1.5"/></svg></div>
+        <span>Jump</span><kbd>Space</kbd>
+      </button>
+      <button data-action="dash" aria-label="Dodge" title="Dodge (Shift)">
+        <div><svg viewBox="0 0 48 48"><path d="M19 5 43 23 19 43 28 24ZM3 12 22 24 3 36 10 24Z" fill="currentColor"/><path d="m2 38 25-16-3 6Z" fill="currentColor"/></svg></div>
+        <span>Dodge</span><kbd>Shift</kbd>
+      </button>
+      <button data-action="cast" aria-label="Starfall" title="Starfall (K or right click) • 20 MP">
+        <div><svg viewBox="0 0 48 48"><path d="m24 1 4.5 17.5L44 24l-15.5 5.5L24 47l-4.5-17.5L4 24l15.5-5.5Z" fill="currentColor"/><path d="m11 1 1.8 7L19 10l-6.2 2L11 19 9 12l-6-2 6-2Zm26 28 2 6 6 2-6 2-2 7-2-7-6-2 6-2Z" fill="currentColor"/><ellipse cx="24" cy="24" rx="23" ry="9" transform="rotate(-45 24 24)" stroke="currentColor" stroke-width="1.7" fill="none"/></svg></div>
+        <span>Starfall</span><kbd>K</kbd>
+      </button>
+      <button data-action="attack" aria-label="Sword combo" title="Sword combo (J or click)">
+        <div><svg viewBox="0 0 48 48"><path d="m16 27 17-20 11-3-3 11-20 17Zm-7-7 6 2 12 12 2 6-8-4-8-8Zm7 14-8 9-4-4 9-8Z" fill="currentColor"/><path d="M19 29 42 6" stroke="#a9642b" stroke-width="1.6"/><path d="M9 11 11 7l1 4 4 2-4 1-1 5-2-5-4-1Zm26 21 1-5 2 5 4 1-4 2-2 4-1-4-5-2Z" fill="currentColor"/></svg></div>
+        <span>Attack</span><kbd>J</kbd>
+      </button>
+    </aside>
+    <div id="tip"><span><kbd>WASD</kbd> Move</span><span><svg viewBox="0 0 20 24"><rect x="3" y="2" width="14" height="20" rx="7"/><path d="M10 6v4"/></svg> Drag to look</span></div>
+    <div id="touch-help" hidden>Drag left to move · Drag right to look</div>
+    <div id="joystick" hidden><i></i></div>
+    <div id="banner" aria-live="polite"></div>
+    <div id="toast" aria-live="polite"></div>
+  </main>
+  <div id="overlay" hidden><section id="menu"></section></div>
+  <div id="load"><div class="spinner"></div><h2>Astral Wake</h2><p>Entering Eclipse Square</p></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

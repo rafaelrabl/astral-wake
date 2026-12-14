@@ -1,0 +1,46 @@
+import { build } from 'vite'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { extname } from 'node:path'
+
+const pages=process.argv.includes('--pages')
+const output=pages?'docs/index.html':'Astral Wake.html'
+const files={}
+const types={'.mp3':'audio/mpeg','.svg':'image/svg+xml','.webp':'image/webp'}
+async function encode(name) {
+  const bytes=await readFile('public/'+name)
+  files[name]='data:'+types[extname(name)]+';base64,'+bytes.toString('base64')
+}
+// The public build accepts artwork only, even when local sound samples exist.
+const dirs=pages?['art']:['art','audio']
+for(const dir of dirs){
+  const entries=await readdir('public/'+dir).catch(err=>{
+    if(dir==='audio'&&err.code==='ENOENT')return []
+    throw err
+  })
+  for(const name of entries){
+    if(extname(name)===(dir==='art'?'.webp':'.mp3'))await encode(dir+'/'+name)
+  }
+}
+await encode('star.svg')
+const bundle=await build({
+  configFile:false,base:'./',logLevel:'error',
+  define:{__GAME_FILES__:JSON.stringify(files),__HAS_SAMPLES__:JSON.stringify(!!files['audio/rain.mp3'])},
+  build:{write:false,target:'esnext',assetsInlineLimit:100000,rollupOptions:{output:{inlineDynamicImports:true}}}
+})
+const data=bundle.output
+const css=data.find(o=>o.fileName.endsWith('.css')).source
+const js=data.find(o=>o.type==='chunk').code
+let html=data.find(o=>o.fileName==='index.html').source
+html=html.replace(/<link[^>]*rel="stylesheet"[^>]*>/,()=>'<style>'+css+'</style>')
+  .replace(/<script[^>]*type="module"[^>]*><\/script>/,()=>'<script type="module">'+js.replaceAll('</script','<\\/script')+'</script>')
+  .replace('./art/riven.webp',files['art/riven.webp'])
+  .replace('./star.svg',files['star.svg'])
+if(/(?:href|src)="\.\//.test(html)) throw new Error('Unresolved resource in game')
+const notices=await readFile('public/THIRD_PARTY_NOTICES.txt','utf8')
+html=html.replace('</body>',()=>'<template id="third-party-notices"><pre>'+notices.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre></template></body>')
+if(pages){
+  if(/audio\/mpeg|\.mp3|base64,SUQz/i.test(html))throw new Error('Public build contains sample references')
+  await mkdir('docs',{recursive:true})
+}
+await writeFile(output,html)
+console.log('Created '+output+' ('+(Buffer.byteLength(html)/1048576).toFixed(2)+' MiB)')

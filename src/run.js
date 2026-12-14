@@ -1,0 +1,401 @@
+import {shards, seal, ground, approachAngle} from './world.js'
+const {cos,sin,hypot,atan2,min,max,abs}=Math
+const attacks=[0,.345,.33,.41,.58]
+export const upgrades=[
+  {id:'edge',name:'Razor Moon',desc:'Deal 35% more damage with every sword strike.',icon:'attack'},
+  {id:'storm',name:'Black Star',desc:'Starfall strikes a wider area and deals double damage.',icon:'cast'},
+  {id:'drain',name:'Blood Pact',desc:'Recover 6 HP with every fourth hit you land.',icon:'attack'},
+  {id:'blink',name:'Afterimage',desc:'Dodge twice as often. Leave a damaging shockwave behind.',icon:'dash'},
+  {id:'guard',name:'Iron Halo',desc:'Gain 30 max HP and take 25% less damage.',icon:'jump'},
+  {id:'flux',name:'Overflow',desc:'Cut the cost of Starfall in half. Restore MP twice as fast.',icon:'cast'},
+]
+const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
+const bearing=(a,b)=>atan2(a.x-b.x,a.z-b.z)
+function constrain(o,r){
+  const n=hypot(o.x,o.z)
+  if(n>r){o.x*=r/n;o.z*=r/n}
+}
+function separate(a,b,d){
+  const l=distance(a,b)
+  if(l<d) {
+    const k=(d-l)/(l||1)
+    a.x+=(a.x-b.x)*k
+    a.z+=(a.z-b.z)*k
+  }
+}
+function mode(e,s,t){
+  e.mode=s;e.duration=t;e.progress=0
+}
+function go(o,yaw,d){o.x-=sin(yaw)*d;o.z-=cos(yaw)*d}
+
+export class Run {
+  constructor(colliders=[],emit=()=>{}){
+    this.colliders=colliders
+    this.emit=emit
+    this.p={x:0,y:0,z:13,yaw:0,vx:0,vz:0,vy:0,airborne:false,jumps:0,speed:0,
+      hp:100,max:100,mp:60,inv:0,hit:0,attack:0,progress:0,cast:0,dodge:0,
+      lastCut:0,cutWindow:0,dashCd:0,castCd:0,queued:false,dead:false}
+    this.time=0;this.elapsed=0;this.phase='explore';this.wave=0
+    this.kills=0;this.hits=0;this.chain=0;this.best=0;this.chainTimer=0
+    this.foes=[];this.orbs=[];this.taken=new Set();this.gifts=new Set()
+    this.id=0;this.meleeBuffer=0;this.lock=null;this.focus=null;this.clearTime=0
+    this.eclipse=false;this.pulses=[]
+    this.lastGround={x:0,y:0,z:13}
+  }
+  get cost(){return this.gifts.has('flux')?10:20}
+  get live(){return this.foes.filter(e=>e.hp>0)}
+  get paused(){return ['choice','victory','defeat'].includes(this.phase)}
+  nearest(range=Infinity,yaw=this.p.yaw){
+    let best=null,score=Infinity
+    for(const e of this.foes){
+      if(e.hp<=0)continue
+      const d=distance(this.p,e)
+      if(d>range)continue
+      const value=d-.93*cos(yaw-bearing(this.p,e))-(this.lock===e?3:0)
+      if(value<score){score=value;best=e}
+    }
+    return best
+  }
+  spawn(kind,x,z){
+    const boss=kind==='warden',imp=kind==='imp'
+    const hp=boss?780:imp?76:86
+    const e={id:this.id++,kind,x,z,hp,max:hp,boss,imp,yaw:0,speed:0,hit:0,
+      vx:0,vz:0,cd:.22+this.id%4*.21,turn:this.id%2?1:-1,step:0,r:boss?1.02:imp?.5:.58}
+    constrain(e,14.7)
+    e.yaw=bearing(e,this.p)
+    mode(e,'spawn',.65)
+    this.foes.push(e)
+    this.emit('spawn',e)
+  }
+  startWave(){
+    this.phase='battle'
+    this.wave++
+    this.clearTime=0
+    const p=this.p
+    this.emit('wave',this.wave)
+    p.attack=p.dodge=p.cast=p.lastCut=p.cutWindow=0
+    p.inv=1.1
+    const basis=atan2(p.x,p.z)
+    p.yaw=this.wave===1?bearing(p,{x:0,z:-5}):basis
+    const add=(kind,a,d)=>this.spawn(kind,p.x-sin(basis+a)*d,p.z-cos(basis+a)*d)
+    if(this.wave===1){
+      this.spawn('imp',-2.7,-4.2);this.spawn('imp',2.8,-5.7)
+      this.spawn('imp',.3,-8.7);this.spawn('imp',-5.3,-8.4)
+    }else if(this.wave===2){
+      add('imp',-.79,5.6);add('imp',.64,6);add('imp',0,8.2)
+      add('wisp',-.43,10.6);add('wisp',.49,11)
+    }else{
+      add('warden',0,8)
+      add('wisp',-.82,7);add('wisp',.82,7)
+    }
+  }
+  choose(i){
+    if(this.phase!=='choice'||!this.options[i])return
+    const {id}=this.options[i]
+    this.gifts.add(id)
+    if(id==='guard')this.p.max+=30
+    this.p.hp=min(this.p.max,this.p.hp+35+(id==='guard'?30:0))
+    this.p.mp=60
+    this.emit('gift',this.options[i])
+    this.startWave()
+  }
+  complete(){
+    this.chain=0;this.orbs.length=0;this.lock=null
+    if(this.wave===3){
+      this.eclipse=false
+      this.phase='victory';this.emit('victory')
+    }else{
+      this.phase='choice'
+      const available=upgrades.filter(u=>!this.gifts.has(u.id))
+      this.options=[]
+      for(let i=0;i<3;i++)this.options.push(available.splice(Math.floor(Math.random()*available.length),1)[0])
+      this.emit('choice',this.options)
+    }
+  }
+  damage(e,amount,force,magic=false){
+    if(!e.hp || e.mode==='spawn'&&e.progress<.31)return
+    amount=Math.round(amount)
+    if(e.boss && e.shield>0)return
+    e.hp=max(0,e.hp-amount);e.hit=1
+    if(e.boss && !this.eclipse && e.hp<=e.max*.5){
+      this.eclipse=true
+      e.shield=1.05
+      e.hp=e.max*.5
+      mode(e,'windup',1.45)
+      e.ranged=e.blast=false;e.quake=true
+      e.tx=e.x;e.tz=e.z;e.rad=2.1
+      this.emit('eclipse',e)
+    }
+    this.hits++;this.chain++;this.chainTimer=2.3
+    this.best=max(this.chain,this.best)
+    if(this.hits%4===0&&this.gifts.has('drain'))this.p.hp=min(this.p.max,this.p.hp+6)
+    if(!magic)this.p.mp=min(60,this.p.mp+3)
+    const a=bearing(this.p,e)
+    e.vx=-sin(a)*force*(e.boss?.1:1)
+    e.vz=-cos(a)*force*(e.boss?.1:1)
+    this.emit('impact',{e,amount,heavy:force>6,magic})
+    if(!e.hp){
+      mode(e,'dead',.4)
+      this.kills++;this.emit('kill',e)
+      if(this.lock===e)this.lock=this.nearest()
+    }else if(!e.boss && e.mode!=='strike' && (e.mode!=='windup'||force>6)){
+      mode(e,'hurt',.25)
+    }
+  }
+  hurt(amount,angle){
+    const p=this.p
+    if(p.inv>0||p.dead){
+      if(p.dodge&&p.dodge<.54&&!p.perfect) {
+        p.perfect=true;p.mp=min(60,p.mp+15);this.emit('perfect')
+      }
+      return
+    }
+    amount=Math.round(amount*(this.gifts.has('guard')?.75:1))
+    p.hp=max(0,p.hp-amount)
+    p.hit=1;p.inv=.84
+    this.chain=0
+    p.vx-=sin(angle)*10
+    p.vz-=cos(angle)*10
+    this.emit('hurt',amount)
+    if(!p.hp){
+      p.attack=p.dodge=p.cast=0;p.dead=true
+      this.phase='dying';this.clearTime=.93
+    }
+  }
+  cut(aimForward){
+    const p=this.p
+    p.attack=p.cutWindow>0?p.lastCut%4+1:1;p.progress=0
+    p.lastCut=p.attack;p.cutWindow=attacks[p.attack]+.36
+    this.meleeBuffer=0
+    this.focus=this.nearest(aimForward?7.5:15)
+    if(this.focus)p.yaw=bearing(p,this.focus)
+    this.struck=new Set()
+    this.emit('swing',p.attack)
+  }
+  fight(dt,input,yaw){
+    const p=this.p
+    if(input.press.has('attack'))this.meleeBuffer=.24
+    else this.meleeBuffer=max(0,this.meleeBuffer-dt)
+    p.queued=input.hold||this.meleeBuffer>0
+    if(input.press.has('lock')){
+      this.lock=this.lock?null:this.nearest(Infinity,yaw)
+      this.emit('lock',this.lock)
+    }
+    if(input.press.has('dash')&&p.dashCd<=0){
+      p.attack=p.cast=0
+      p.dodge=.001;p.perfect=false;p.inv=.42
+      p.dashCd=this.gifts.has('blink')?.38:.76
+      p.yaw=input.mag>.1?input.direction:yaw
+      if(p.airborne)p.vy=max(p.vy,1.3)
+      this.emit('dodge',p)
+      if(this.gifts.has('blink')){
+        for(const e of this.live)if(distance(p,e)<3.8)this.damage(e,23,7,true)
+      }
+    }
+    if(p.dodge){
+      p.dodge+=dt/.34
+      go(p,p.yaw,dt*(18-12*p.dodge))
+      if(p.dodge>=1)p.dodge=0
+      return
+    }
+    if(input.press.has('jump')&&p.jumps<2){
+      p.vy=p.jumps?8.8:10;p.jumps++;p.airborne=true
+      this.emit('jump',p)
+    }
+    if(input.press.has('cast')&&p.castCd<=0){
+      if(p.mp<this.cost)this.emit('low')
+      else{
+        p.cast=.001;p.attack=0;p.castCd=.94;p.mp-=this.cost
+        this.focus=this.nearest(18)
+        if(this.focus)p.yaw=bearing(p,this.focus)
+        this.emit('cast')
+      }
+    }
+    if(p.cast){
+      const last=p.cast
+      p.cast+=dt/.62
+      if(last<.38&&p.cast>=.38){
+        const target=this.focus||{x:p.x-3*sin(p.yaw),z:p.z-3*cos(p.yaw)}
+        this.emit('beam',target)
+        const boost=this.gifts.has('storm')
+        for(const e of this.live)if(distance(e,target)<(boost?6.6:4.7))this.damage(e,boost?88:44,8,true)
+      }
+      if(p.cast>=1)p.cast=0
+      return
+    }
+    if(!p.attack&&p.queued)this.cut(input.mag>.1)
+    if(p.attack){
+      const n=p.attack
+      p.progress+=dt/attacks[n]
+      if(p.progress<.46){
+        if(this.focus?.hp){
+          const d=distance(p,this.focus)
+          p.yaw=approachAngle(p.yaw,bearing(p,this.focus),dt*29)
+          go(p,p.yaw,min(max(0,d-.93-this.focus.r),dt*(n===4?20:19)))
+        }else go(p,p.yaw,dt*4.85)
+      }
+      if(p.progress>=.32&&p.progress<.68){
+        for(const e of this.live){
+          const d=distance(p,e)
+          const arc=cos(p.yaw-bearing(p,e))
+          if(this.struck.has(e)||d>(n===4?3.85:2.55)+e.r||p.y>(e.boss?4.7:3.18))continue
+          if(n!==4 && arc<-.18 && d>1.45)continue
+          this.struck.add(e)
+          const dmg=[0,19,21,24,39][n]*(this.gifts.has('edge')?1.35:1)*(p.airborne?1.18:1)
+          this.damage(e,dmg,n===4?11:3.2)
+        }
+      }
+      if(p.progress>=1||(n!==4&&p.progress>.84&&p.queued)){
+        p.attack=0;p.progress=0
+        if(p.queued)this.cut(input.mag>.1)
+      }
+    }
+  }
+  move(dt,input,yaw){
+    const p=this.p
+    p.hit=max(0,p.hit-dt*3.4)
+    for(const key of ['inv','castCd','dashCd','cutWindow'])p[key]=max(0,p[key]-dt)
+    this.fight(dt,input,yaw)
+    const damp=1-Math.exp(-dt*(p.airborne?8:17))
+    const speed=(p.dodge?0:p.attack||p.cast?1.55:7.8)*input.mag
+    p.vx+=(-sin(input.direction)*speed-p.vx)*damp
+    p.vz+=(-cos(input.direction)*speed-p.vz)*damp
+    p.x+=dt*p.vx;p.z+=dt*p.vz
+    p.speed=min(1,hypot(p.vx,p.vz)/7.8)
+    if(!p.attack&&!p.dodge&&!p.cast){
+      if(this.lock)p.yaw=approachAngle(p.yaw,bearing(p,this.lock),1-Math.exp(-dt*20))
+      else if(input.mag>.07)p.yaw=approachAngle(p.yaw,input.direction,1-Math.exp(-dt*20))
+    }
+    if(p.airborne && p.attack && p.vy<0)p.vy=max(-2.2,p.vy)
+    p.vy-=24*dt
+    const old=p.y
+    p.y+=dt*p.vy
+    if(!this.eclipse)for(const c of this.colliders)if(p.y<(c.h??1.1))separate(p,c,c.r+.31)
+    if(this.phase==='battle')constrain(p,18.75)
+    else if(abs(p.z)>2.35&&abs(p.x)<21)constrain(p,20.2)
+    const floor=ground(p.x,p.z)
+    if(p.y<=floor&&old>=floor-.28&&p.vy<=0){
+      if(p.airborne&&p.vy<-5)this.emit('land',p)
+      p.y=floor;p.vy=0;p.jumps=0;p.airborne=false
+      if(hypot(p.x,p.z)<19.8)this.lastGround={x:p.x,y:0,z:p.z}
+    }else p.airborne=true
+    if(p.y<-4){
+      Object.assign(p,this.lastGround,{vy:0,vx:0,vz:0,dodge:0,attack:0,cast:0})
+      this.emit('return',p)
+    }
+    shards.forEach(([x,z],i)=>{
+      if(!this.eclipse&&!this.taken.has(i)&&hypot(p.x-x,p.z-z,p.y-ground(x,z))<1.6){
+        this.taken.add(i);p.hp+=5;p.max+=5
+        this.emit('pickup',p)
+      }
+    })
+    if(this.phase==='explore'&&distance(p,seal)<3.7)this.startWave()
+  }
+  enemy(e,dt){
+    const p=this.p
+    if(e.shield>0)e.shield-=dt
+    e.progress=min(1,e.progress+dt/e.duration)
+    e.cd-=dt
+    e.hit=max(0,e.hit-dt*5.2)
+    e.x+=e.vx*dt;e.z+=e.vz*dt
+    e.vx*=Math.exp(-dt*6.2);e.vz*=Math.exp(-dt*6.2)
+    const d=distance(p,e),a=bearing(e,p)
+    e.speed=0
+    if(!e.hp)return
+    if(e.mode==='move'||e.mode==='idle'){
+      const melee=e.imp||e.boss
+      const reach=e.boss?3.6:e.imp?2.05:12
+      e.yaw=approachAngle(e.yaw,a,dt*9)
+      const rush=e.boss&&this.eclipse
+      const occupied=this.foes.filter(v=>v!==e&&v.mode==='windup').length>=2
+      if(e.cd<=0&&((d<reach&&!occupied)||e.boss)){
+        e.step++
+        e.blast=e.boss && (d>5||e.step%3===0)
+        e.ranged=!melee||e.blast
+        e.yaw=a
+        const reach=e.boss?1.04:.75
+        e.tx=e.ranged?p.x:e.x-sin(a)*reach
+        e.tz=e.ranged?p.z:e.z-cos(a)*reach
+        e.rad=e.blast?3.2:e.boss?3.45:e.imp?1.67:1.02
+        if(rush&&e.step%3===2){
+          e.tx=e.x;e.tz=e.z;e.rad=2.1;e.quake=true;e.ranged=e.blast=false
+          this.emit('warning',e)
+        }
+        mode(e,'windup',e.boss?(rush?.7:1.02):e.imp?.65:.89)
+      }else{
+        const speed=e.boss?(rush?4.5:3.05):e.imp?3.52:2.54
+        const forward=melee?(d>reach*.8?1:0):d>10?1:d<6?-1:0
+        go(e,a,speed*forward*dt)
+        go(e,a+e.turn*Math.PI/2,dt*speed*(forward===0?.81:.14))
+        e.speed=forward===0?.55:1;e.mode='move'
+      }
+    }else if(e.mode==='windup'){
+      if(e.progress>=1){
+        mode(e,'strike',e.boss?.56:.35);e.contact=false
+        this.emit('strike',e)
+      }
+    }else if(e.mode==='strike'){
+      if(e.progress<.34&&!e.ranged&&!e.quake)go(e,e.yaw,dt*(e.imp?5.5:3.4))
+      if(!e.contact&&e.progress>=.35){
+        e.contact=true
+        if(e.quake){
+          e.quake=false
+          this.pulses.push({x:e.x,z:e.z,r:0,hit:false})
+          this.emit('quake',e)
+        }else if(e.ranged&&!e.boss){
+          const angle=atan2(e.x-e.tx,e.z-e.tz)
+          this.orbs.push({x:e.x,z:e.z,y:1.32,angle,t:2.5,id:this.id++})
+        }else{
+          this.emit('slam',e)
+          if(hypot(p.x-e.tx,p.z-e.tz)<e.rad+.12&&p.y<(e.blast?4:e.boss?1.8:1.15))
+            this.hurt(e.boss?22:11,e.yaw)
+        }
+      }
+      if(e.progress>=1)mode(e,'recover',e.boss?.63:.54)
+    }else if(e.progress>=1){
+      if(e.mode==='recover')e.cd=e.boss?.59:e.imp?.95:1.52
+      mode(e,'move',1)
+    }
+    for(const other of this.foes)if(other!==e&&other.hp)separate(e,other,e.r+other.r)
+    if(!this.eclipse)for(const c of this.colliders)separate(e,c,e.r+c.r)
+    if(p.y<1.5)separate(e,p,e.r+.42)
+    constrain(e,17.4)
+  }
+  step(dt,input,yaw){
+    if(this.paused)return
+    this.time+=dt
+    const p=this.p
+    if(this.phase==='dying'){
+      if((this.clearTime-=dt)<=0){this.phase='defeat';this.emit('defeat')}
+      return
+    }
+    p.mp=min(60,p.mp+dt*(this.gifts.has('flux')?6:3))
+    if((this.chainTimer-=dt)<=0)this.chain=0
+    this.move(dt,input,yaw)
+    if(this.phase!=='battle')return
+    this.elapsed+=dt
+    for(const e of this.foes)this.enemy(e,dt)
+    this.foes=this.foes.filter(e=>e.hp||e.progress<1)
+    for(const o of this.orbs){
+      go(o,o.angle,9.3*dt);o.t-=dt
+      if(distance(p,o)<.88&&p.y<1.52){
+        o.t=0;this.hurt(13,o.angle);this.emit('pop',o)
+      }
+    }
+    this.orbs=this.orbs.filter(o=>o.t>0)
+    for (const wave of this.pulses){
+      wave.r+=13*dt
+      if(!wave.hit&&abs(distance(p,wave)-wave.r)<.58){
+        wave.hit=true
+        if(p.y<.85)this.hurt(18,bearing(wave,p))
+      }
+    }
+    this.pulses=this.pulses.filter(w=>w.r<30)
+    if(p.dead)return
+    if(!this.live.length){
+      this.orbs.length=this.pulses.length=0
+      this.clearTime+=dt
+      if(this.clearTime>.88)this.complete()
+    }
+  }
+}
