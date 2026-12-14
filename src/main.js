@@ -103,10 +103,12 @@ function onMenu(action){
     if(arena&&action==='restart'){run.p.z=camZ=-1.42;run.startWave()}
   }
   if(/^[012]$/.test(action))run.choose(Number(action))
+  input.resume()
 }
 function openMenu(type){
-  input.reset()
   menu=type
+  input.reset()
+  input.releaseMouse()
   showMenu(type,run,onMenu,audio)
 }
 function pause(){
@@ -132,8 +134,10 @@ function command(key){
 }
 const input=inputManager(canvas,{
   blocked:()=>!!menu,command,unlock:()=>audio.unlock(),
-  orbit(dx,dy){
+  orbit(dx,dy,mouse=false){
     if(menu)return
+    // Q is an explicit lock. Small hand movements mustn't knock it off.
+    if(mouse&&run.lock)return
     yaw+=dx;pitch=max(-.085,min(.77,pitch+dy));orbit=2.2;steer=0
     if(run.lock&&Math.abs(dx)>.01)run.lock=null
   }
@@ -158,7 +162,7 @@ function event(name,data){
       break
     case 'safe':
       audio.setBattle(false);followTime=0
-      if(data){orbit=0;steer=.95}
+      if(data&&!input.mouseLook){orbit=0;steer=.95}
       break
     case 'equip':{
       const color=parseInt(data.color.slice(1),16)
@@ -183,8 +187,11 @@ function event(name,data){
       showWave(data)
       audio.setBattle(true);audio.play('spawn')
       if(data===1){fx.burst(0,1.4,-5,0xa456ff,70,6,.43,-5);fx.ring(0,0,-5,0x9752ff,7,.6)}
-      orbit=0;pitch=.145;followTime=0
-      if(data>1)yaw=Math.atan2(p.x,p.z)
+      orbit=0;followTime=0
+      if(!input.mouseLook){
+        pitch=.145
+        if(data>1)yaw=Math.atan2(p.x,p.z)
+      }
       break
     case 'swing':
       audio.play('swing'+data);followTime=.52
@@ -324,16 +331,18 @@ function frameCamera(dt){
   const street=p.z>19.5
   battle+=((run.phase==='battle'?1:run.inStreet?.64:0)-battle)*damp(3.2)
   orbit-=dt;followTime-=dt
-  const target=run.lock || (followTime>0?(run.focus?.hp?run.focus:run.nearest(Infinity,yaw)):null)
-  if(target&&(run.lock||orbit<=0)){
+  const autoCamera=!input.mouseLook&&orbit<=0
+  const target=run.lock || (autoCamera&&followTime>0?(run.focus?.hp?run.focus:run.nearest(Infinity,yaw)):null)
+  if(target){
     const a=Math.atan2(p.x-target.x,p.z-target.z)
     yaw=approachAngle(yaw,a,damp(run.lock?8:4.8))
   }
+  if(input.mouseLook)steer=0
   if(steer>0){
     steer-=dt
     yaw=approachAngle(yaw,0,damp(5))
   }
-  if(orbit<=0){
+  if(orbit<=0&&(!input.mouseLook||run.lock)){
     const high=street&&p.y>1.3&&ground(p.x,p.z)>0
     const base=high?.34:street?.12:.16
     pitch+=(base-pitch)*damp(2)

@@ -6,6 +6,7 @@ const actions=['jump','dash','attack','cast','lock']
 export function inputManager(canvas, handlers) {
   const keys=new Set(),press=new Set(),held=new Set()
   let drag,stick,stickX=0,stickZ=0,gamepad=[],touched=false
+  let mouseLook=false,mouseAttack=false
   const touch=matchMedia('(pointer:coarse)').matches
   const joy=document.querySelector('#joystick')
   const btns=[...document.querySelectorAll('#skills button')]
@@ -16,13 +17,43 @@ export function inputManager(canvas, handlers) {
   function release(action){held.delete(action)}
   function reset(){
     keys.clear();press.clear();held.clear()
+    mouseAttack=false
     joy.hidden=true;stickX=stickZ=0;stick=drag=null
   }
+  // Keep the player's choice across menus, but let the browser show the cursor
+  // for every upgrade, pause screen and end-of-run prompt.
+  function releaseMouse(){
+    mouseAttack=false
+    if(document.pointerLockElement===canvas)document.exitPointerLock()
+  }
+  function resume(){
+    if(!mouseLook||handlers.blocked()||document.pointerLockElement===canvas)return
+    // In embedded browsers without pointer lock, move freely inside the canvas.
+    // Some browsers return void here, others reject a promise on denial.
+    try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}
+  }
+  function toggleMouse(){
+    mouseLook=!mouseLook
+    if(mouseLook){
+      touched=true
+      resume()
+    }else releaseMouse()
+  }
+  document.addEventListener('pointerlockchange',()=>{
+    if(document.pointerLockElement===canvas){
+      if(!mouseLook||handlers.blocked())releaseMouse()
+    }else if(mouseLook&&!handlers.blocked()){
+      // The browser can consume Escape or deliver both change events after
+      // the lock is already gone. Only pause if gameplay still wants capture.
+      handlers.command('Escape')
+    }
+  })
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey)return
     handlers.unlock()
     if(!e.repeat&&handlers.command(e.code)){e.preventDefault();return}
     if(handlers.blocked())return
+    if(e.code==='KeyC'){if(!e.repeat)toggleMouse();return}
     if(e.code in bindings||e.code.startsWith('Arrow'))e.preventDefault()
     if(!e.repeat&&bindings[e.code])use(bindings[e.code])
     keys.add(e.code)
@@ -32,7 +63,10 @@ export function inputManager(canvas, handlers) {
     if(bindings[e.code])release(bindings[e.code])
   })
   document.addEventListener('pointerdown',handlers.unlock)
-  window.addEventListener('blur',reset)
+  window.addEventListener('blur',()=>{
+    reset()
+    if(mouseLook&&!handlers.blocked())handlers.command('Escape')
+  })
   for(const b of btns){
     b.addEventListener('pointerdown',e=>{
       b.setPointerCapture(e.pointerId)
@@ -42,8 +76,27 @@ export function inputManager(canvas, handlers) {
     b.addEventListener('click',e=>{if(!e.detail){use(b.dataset.action);release(b.dataset.action)}})
   }
   canvas.addEventListener('contextmenu',e=>e.preventDefault())
-  canvas.addEventListener('pointerdown',e=>{
+  canvas.addEventListener('mousedown',e=>{
     if(handlers.blocked())return
+    if(e.button===0){
+      if(!mouseLook){toggleMouse();return}
+      mouseAttack=true
+      press.add('attack')
+    }else if(e.button===2)use('cast')
+    else if(e.button===1)use('lock')
+  })
+  window.addEventListener('mouseup',e=>{
+    if(e.button===0)mouseAttack=false
+    if(e.button===2)release('cast')
+    if(e.button===1)release('lock')
+  })
+  canvas.addEventListener('mousemove',e=>{
+    if(!mouseLook||handlers.blocked()||(!e.movementX&&!e.movementY))return
+    handlers.orbit(-e.movementX*.0026,e.movementY*.0026,true)
+  })
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'||handlers.blocked())return
+    e.preventDefault() // Don't turn a touch or pen gesture into a mouse click.
     const pos={x:e.clientX,y:e.clientY,id:e.pointerId}
     canvas.setPointerCapture(e.pointerId)
     if(e.pointerType==='touch'&&e.clientX<innerWidth*.5){
@@ -75,7 +128,7 @@ export function inputManager(canvas, handlers) {
       }
       drag=null
     }
-    release('cast');release('lock')
+    if(e.pointerType!=='mouse'){release('cast');release('lock')}
   }
   canvas.addEventListener('pointerup',end)
   canvas.addEventListener('pointercancel',end)
@@ -102,7 +155,7 @@ export function inputManager(canvas, handlers) {
     if(rx||ry)handlers.orbit(-rx*dt*2.7,ry*dt*1.35)
     const mag=Math.min(1,Math.hypot(x,z))
     if(mag>.1)touched=true
-    return {mag,direction:yaw+Math.atan2(-x,-z),hold:held.has('attack'),press}
+    return {mag,direction:yaw+Math.atan2(-x,-z),hold:mouseAttack||held.has('attack'),press}
   }
-  return {read,reset,touch,get touched(){return touched}}
+  return {read,reset,releaseMouse,resume,touch,get mouseLook(){return mouseLook},get touched(){return touched}}
 }

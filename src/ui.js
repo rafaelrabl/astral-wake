@@ -7,6 +7,7 @@ const overlay=$('#overlay'),menu=$('#menu'),goal=$('#goal')
 const controls=[...document.querySelectorAll('#skills button')]
 const waypoint=$('#waypoint'),tags=$('#tags'),health=$('#health'),capacity=$('#capacity'),arc=$('#life-arc'),mp=$('#energy'),bar=$('.bar i')
 const boss=$('#boss'),bossBar=$('.bossbar i'),chain=$('#chain'),tip=$('#tip'),touchHelp=$('#touch-help')
+const lookHelp=$('#look-help')
 const bladeButton=$('#blade'),area=$('header h1'),shardCount=$('#shard-count'),cast=$('[data-action=cast]')
 const unlockedBy={ember:'Clear the first patrol',veil:'Find the rooftop cache'}
 const artwork={
@@ -155,6 +156,7 @@ export function drawHUD(run,camera,input){
     b.classList.toggle('cool',a==='cast'&&(p.mp<run.cost||p.castCd>0)||a==='dash'&&p.dashCd>0)
   }
   tip.hidden=input.touch
+  set(lookHelp,input.mouseLook?'Move to look · C for cursor':'Click once to look')
   touchHelp.hidden=!input.touch
   const alpha=input.touched&&run.time>6||!explore||run.inStreet?'0':'1'
   tip.style.opacity=touchHelp.style.opacity=alpha
@@ -179,7 +181,7 @@ function pauseScreen(run){
   const triple=run.gifts.has('wings')
   const rows=touch
     ?[['Left','Drag to move'],['Right','Drag to look'],['Attack','Hold to chain'],['Jump',triple?'Tap three times':'Tap twice'],['Starfall',run.cost+' MP'],['Blade','Tap to switch']]
-    :[['WASD','Move'],['Drag','Rotate camera'],['J','Hold to chain'],['K','Starfall · '+run.cost+' MP'],['Shift','Dodge'],['Space',triple?'Triple jump':'Double jump'],['Q','Lock on / off'],['R','Switch blade']]
+    :[['WASD','Move'],['Mouse','Look around'],['Click','Enable look'],['C','Toggle cursor'],['J / LMB','Hold to chain'],['K / RMB','Starfall · '+run.cost+' MP'],['Shift','Dodge'],['Space',triple?'Triple jump':'Double jump'],['Q','Lock on / off'],['R','Switch blade']]
   const powers=upgrades.filter(u=>run.gifts.has(u.id))
   const perks=powers.length
     ?powers.map(u=>`<span title="${u.desc}">${u.name}</span>`).join('')

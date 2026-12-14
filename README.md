@@ -10,6 +10,8 @@ An Astra 6.3 action RPG showcase. Follow the tram lines through Starfall Arcade,
 
 Use a WebGL 2 browser. For offline play, [download the single-file build](https://github.com/rafaelrabl/astral-wake/raw/refs/heads/main/docs/index.html) and open it locally. The first key press or click starts the audio. The standalone build was tested offline in desktop Chrome.
 
+Click once inside the game to capture the mouse. Move it to look around, even while holding left-click to attack. Press **C** to free the cursor for the HUD or **Esc** to pause. Menus release the mouse automatically. If your browser blocks capture, mouse-look still works within the game window.
+
 Follow the gold marker through the shopping district. Three patrols guard the main road. Slip into the side alleys to look for shards, or double jump onto the gold-edged canopy on the left. Take a running start and press jump again near the top of the first jump to clear each gap. The violet beacon on the west roofs marks a hidden blade and a sentry encounter.
 
 ![The Crown Heights jump route](screenshots/crown-heights.webp)
@@ -27,9 +29,10 @@ The second and third patrols and the [rooftop sentries](screenshots/nightfall.we
 | Control | Action |
 | --- | --- |
 | WASD | Move relative to the camera |
-| Mouse drag or arrow keys | Orbit the camera |
+| Mouse movement or arrow keys | Orbit the camera |
+| C | Toggle mouse-look and the free cursor |
 | Mouse wheel | Adjust distance |
-| J or left click | Strike. Hold J for a four-hit combo |
+| J or left click | Strike. Hold either for a four-hit combo |
 | K or right click | Cast Starfall on a nearby enemy |
 | Shift | Dodge in your movement direction |
 | Space | Jump. Press again in the air for a second jump |
@@ -61,6 +64,7 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `npm run check` | Build and play a run in locally installed Chrome |
 | `node scripts/check.mjs --offline` | Exercise the standalone game with web requests blocked |
 | `node scripts/check.mjs --public-offline --roofs` | Climb the canopies, unlock Nightfall and defeat the rooftop sentries in Chrome |
+| `node scripts/check.mjs --public-offline --camera` | Test mouse-look, combat and cursor release in Chrome |
 | `node scripts/check.mjs --live` | Test the Vercel production site |
 
 ### Deployment

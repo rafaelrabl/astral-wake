@@ -26,7 +26,60 @@ try{
     await page.setViewportSize({width:960,height:600})
   }
   await page.goto(live?'https://astral-wake.vercel.app/':portable?pathToFileURL(resolve(publicBuild?'docs/index.html':'Astral Wake.html')).href:server.resolvedUrls.local[0])
-  if(rooftops){
+  if(process.argv.includes('--camera')){
+    await page.waitForSelector('#load',{state:'hidden'})
+    const captured=()=>page.waitForFunction(()=>document.pointerLockElement===document.querySelector('#game')&&document.querySelector('#overlay').hidden)
+    const marker=()=>page.locator('#waypoint').evaluate(el=>el.offsetLeft)
+    const paused=async()=>{
+      await page.waitForSelector('#menu[data-screen="pause"] [data-op="resume"]')
+      await page.waitForFunction(()=>document.pointerLockElement===null)
+    }
+    const attacking='[data-action="attack"].active'
+    await page.mouse.click(720,450)
+    await captured()
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)))
+    assert.equal(await page.isVisible(attacking),false,'Capturing the mouse should not swing the blade')
+    // The marker should move left when looking right without a button held.
+    const start=await marker()
+    await page.mouse.move(900,450,{steps:6})
+    await page.waitForFunction(x=>document.querySelector('#waypoint').offsetLeft<x-50,start)
+    const turned=await marker()
+    await page.mouse.down()
+    await page.waitForSelector(attacking)
+    await page.mouse.move(720,450,{steps:6})
+    await page.waitForFunction(x=>document.querySelector('#waypoint').offsetLeft>x+50,turned)
+    await page.mouse.up()
+    await page.waitForSelector(attacking,{state:'hidden'})
+    await page.mouse.click(720,450,{button:'right'})
+    await page.waitForFunction(()=>+document.querySelector('#energy').textContent<60)
+    await page.keyboard.press('c')
+    await page.waitForFunction(()=>!document.pointerLockElement&&document.querySelector('#look-help').textContent.includes('Click'))
+    assert.equal(await page.isVisible('#overlay'),false)
+    await page.keyboard.press('c')
+    await captured()
+    await page.keyboard.press('p')
+    await paused()
+    await page.click('[data-op="resume"]')
+    await captured()
+    // Browsers can consume Escape before the game sees a keydown.
+    await page.evaluate(()=>document.exitPointerLock())
+    await paused()
+    await page.click('[data-op="resume"]')
+    await captured()
+    await page.keyboard.press('Escape')
+    await paused()
+    // A denied pointer lock should still allow movement within the viewport.
+    await page.locator('#game').evaluate(el=>{
+      el.requestPointerLock=()=>Promise.reject(new DOMException('Denied','NotAllowedError'))
+    })
+    await page.click('[data-op="resume"]')
+    const before=await marker()
+    await page.mouse.move(1240,450,{steps:5})
+    await page.waitForFunction(x=>document.querySelector('#waypoint').offsetLeft<x-50,before)
+    assert.equal(await page.evaluate(()=>document.pointerLockElement),null)
+    assert.deepEqual(issues,[])
+    console.log('Mouse look, melee, cast, free cursor, pause, resume, lock loss and fallback passed')
+  }else if(rooftops){
     for(let i=0;i<80&&await page.isVisible('#load');i++)await page.clock.runFor(96)
     assert.equal(await page.isVisible('#load'),false)
     const walk=async(key,meters,jump=false)=>{

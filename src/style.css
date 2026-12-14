@@ -6,8 +6,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
 h1,h2,h3,p{margin:0}
 [hidden]{display:none!important}
 #game,#hud,#overlay,#load,#flash,#vignette{position:fixed;inset:0;width:100%;height:100%}
-#game{cursor:grab}
-#game:active{cursor:grabbing}
+#game{cursor:crosshair}
 #vignette{background:radial-gradient(ellipse at 50% 40%,transparent 42%,#0509171c 70%,#01030a96 112%);pointer-events:none}
 #flash{pointer-events:none}
 #hud{pointer-events:none;text-shadow:0 2px 3px #000,0 1px 5px #000}
