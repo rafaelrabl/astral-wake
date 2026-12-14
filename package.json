@@ -10,7 +10,7 @@
     "test": "node --test",
     "portable": "node scripts/portable.mjs",
     "check": "npm run build && node scripts/check.mjs",
-    "pages": "node scripts/portable.mjs --pages"
+    "public:offline": "node scripts/portable.mjs --public-offline"
   },
   "dependencies": {
     "@fontsource/cinzel": "^5.2.5",

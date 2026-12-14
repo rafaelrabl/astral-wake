@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import { join,resolve } from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
-const pages=process.argv.includes('--pages')
-const portable=pages || process.argv.includes('--offline')
-const server=portable?null:await preview({preview:{host:'127.0.0.1',port:0}})
+const publicBuild=process.argv.includes('--public-offline')
+const portable=publicBuild || process.argv.includes('--offline')
+const live=process.argv.includes('--live')
+const server=portable||live?null:await preview({preview:{host:'127.0.0.1',port:0}})
 const browser = await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
 const issues=[]
 try{
@@ -16,7 +17,7 @@ try{
   page.on('pageerror',m=>{console.log(m.stack);issues.push(m.message)})
   page.on('response',m=>{if(m.status()>=400)issues.push(m.url())})
   if(portable)await page.route(/^https?:/,route=>{issues.push('External dependency '+route.request().url());route.abort()})
-  await page.goto(portable?pathToFileURL(resolve(pages?'docs/index.html':'Astral Wake.html')).href:server.resolvedUrls.local[0])
+  await page.goto(live?'https://astral-wake.vercel.app/':portable?pathToFileURL(resolve(publicBuild?'docs/index.html':'Astral Wake.html')).href:server.resolvedUrls.local[0])
   await page.waitForSelector('#load',{state:'hidden',timeout:30000})
   await page.waitForTimeout(500)
   await shot('astral')

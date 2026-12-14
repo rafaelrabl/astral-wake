@@ -2,8 +2,8 @@ import { build } from 'vite'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 
-const pages=process.argv.includes('--pages')
-const output=pages?'docs/index.html':'Astral Wake.html'
+const publicBuild=process.argv.includes('--public-offline')
+const output=publicBuild?'docs/index.html':'Astral Wake.html'
 const files={}
 const types={'.mp3':'audio/mpeg','.svg':'image/svg+xml','.webp':'image/webp'}
 async function encode(name) {
@@ -11,7 +11,7 @@ async function encode(name) {
   files[name]='data:'+types[extname(name)]+';base64,'+bytes.toString('base64')
 }
 // The public build accepts artwork only, even when local sound samples exist.
-const dirs=pages?['art']:['art','audio']
+const dirs=publicBuild?['art']:['art','audio']
 for(const dir of dirs){
   const entries=await readdir('public/'+dir).catch(err=>{
     if(dir==='audio'&&err.code==='ENOENT')return []
@@ -38,7 +38,7 @@ html=html.replace(/<link[^>]*rel="stylesheet"[^>]*>/,()=>'<style>'+css+'</style>
 if(/(?:href|src)="\.\//.test(html)) throw new Error('Unresolved resource in game')
 const notices=await readFile('public/THIRD_PARTY_NOTICES.txt','utf8')
 html=html.replace('</body>',()=>'<template id="third-party-notices"><pre>'+notices.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre></template></body>')
-if(pages){
+if(publicBuild){
   if(/audio\/mpeg|\.mp3|base64,SUQz/i.test(html))throw new Error('Public build contains sample references')
   await mkdir('docs',{recursive:true})
 }

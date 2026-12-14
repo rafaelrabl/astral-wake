@@ -9,3 +9,5 @@ dist
 /Astral Wake.html
 .env
 .env.*
+
+.vercel

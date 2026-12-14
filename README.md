@@ -1,6 +1,6 @@
 # Astral Wake
 
-**[Play Astral Wake in your browser](https://rafaelrabl.github.io/astral-wake/)**
+**[Play Astral Wake in your browser](https://astral-wake.vercel.app/)**
 
 A short, playable Astra 6.3 showcase set in Eclipse Square. A golden moon hangs over a rain-soaked Art Deco district. Cross the plaza, collect five star shards and seal the rift.
 
@@ -8,7 +8,7 @@ A short, playable Astra 6.3 showcase set in Eclipse Square. A golden moon hangs 
 
 ## Play
 
-Open the [live game](https://rafaelrabl.github.io/astral-wake/) in a WebGL 2 browser. For offline play, [download the single-file build](https://github.com/rafaelrabl/astral-wake/raw/refs/heads/main/docs/index.html) and open it locally. The first key press or click starts the audio. The standalone build was tested offline in desktop Chrome.
+Use a WebGL 2 browser. For offline play, [download the single-file build](https://github.com/rafaelrabl/astral-wake/raw/refs/heads/main/docs/index.html) and open it locally. The first key press or click starts the audio. The standalone build was tested offline in desktop Chrome.
 
 Approach the violet rift to start the encounter. Each wave introduces a different threat. Choose one of three random powers between waves. Your choices last until the run ends. You can keep exploring after victory.
 
@@ -44,9 +44,14 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `npm run build` | Build a static site in `dist/` |
 | `npm run preview` | Serve the built site locally |
 | `npm run portable` | Rebuild the standalone HTML game |
-| `npm run pages` | Refresh the self-contained GitHub Pages build in `docs/index.html` |
+| `npm run public:offline` | Refresh the single-file public download in `docs/index.html` |
 | `npm run check` | Build and play a run in locally installed Chrome |
 | `node scripts/check.mjs --offline` | Exercise the standalone game with web requests blocked |
+| `node scripts/check.mjs --live` | Test the Vercel production site |
+
+### Deployment
+
+Vercel builds the [live game](https://astral-wake.vercel.app/) from the GitHub `main` branch using Vite. Run `npm run public:offline` before committing a game update to refresh the separate offline download.
 
 The Chrome check drives gameplay with real inputs and captures screenshots in the operating system's temporary folder. Run duration, enemy placement and choices can vary.
 
