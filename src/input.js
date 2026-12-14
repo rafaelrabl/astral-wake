@@ -87,12 +87,13 @@ export function inputManager(canvas, handlers) {
     if(pad){
       const axis=i=>Math.abs(pad.axes[i])>.17?pad.axes[i]:0
       x+=axis(0);z+=axis(1);rx+=axis(2);ry+=axis(3)
-      for(const i of [0,1,2,3,4,9]){
+      for(const i of [0,1,2,3,4,5,9]){
         const b=pad.buttons[i]?.pressed
         if(b&&!gamepad[i]){
           handlers.unlock()
           if(i===9)handlers.command('Escape')
           else if(handlers.blocked())handlers.command(['Enter','Escape','Digit1','Digit2','Digit3'][i])
+          else if(i===5)handlers.command('KeyR')
           else use(actions[i])
         }else if(!b&&gamepad[i])release(actions[i])
         gamepad[i]=b

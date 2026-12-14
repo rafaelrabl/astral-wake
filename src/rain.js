@@ -4,10 +4,18 @@ import { Reflector } from 'three/addons/objects/Reflector.js'
 export function pavement(scene,map) {
   map.wrapS=map.wrapT=T.RepeatWrapping
   map.colorSpace=T.NoColorSpace
-  const wet=new Reflector(new T.CircleGeometry(21,180),{
+  // One contiguous mirror for the plaza and streets. A second Reflector
+  // would render the whole city again, including the first mirror.
+  const perimeter=new T.Shape()
+  const a=Math.acos(3.1/21)
+  perimeter.absarc(0,0,21,-a,Math.PI+a)
+  for(const [x,z] of [[-3.1,30],[-18,30],[-18,110],[18,110],[18,30],[3.1,30]])
+    perimeter.lineTo(x,-z)
+  perimeter.closePath()
+  const wet=new Reflector(new T.ShapeGeometry(perimeter,90),{
     multisample:0,textureWidth:Math.min(innerWidth,1024),textureHeight:Math.min(innerHeight,640),clipBias:.001,
     shader:{
-      uniforms:{ ...Reflector.ReflectorShader.uniforms,rock:{value:null},clock:{value:0} },
+      uniforms:{ ...Reflector.ReflectorShader.uniforms,rock:{value:null},clock:{value:0},eclipse:{value:false} },
       vertexShader:`
       uniform mat4 textureMatrix;
       varying vec4 projected;
@@ -21,11 +29,13 @@ export function pavement(scene,map) {
       varying vec4 projected;
       varying vec2 world;
       uniform sampler2D rock,tDiffuse;
+      uniform bool eclipse;
       uniform float clock;
       vec2 hash(vec2 p){
         return fract(sin(vec2(dot(p,vec2(13.71,41.34)),dot(p,vec2(31.52,49.29))))*14758.);
       }
       void main(){
+        if(eclipse && world.y < -20. && dot(world,world)>441.)discard;
         vec2 uv=world*.123;
         vec2 proj=projected.xy/projected.w;
         vec2 noise=vec2(texture2D(rock,uv).r,texture2D(rock,uv.yx+.38).b);
@@ -45,7 +55,9 @@ export function pavement(scene,map) {
         refl+=.2*(texture2D(tDiffuse,proj+d).rgb+texture2D(tDiffuse,proj-d).rgb);
         refl+=.1*(texture2D(tDiffuse,proj+d*2.).rgb+texture2D(tDiffuse,proj-d*2.).rgb);
         float fresnel=1.-cameraPosition.y/max(.1,distance(cameraPosition,vec3(world.x,0.,-world.y)));
-        float lines=1.-smoothstep(.003,.018,abs(abs(world.x)-4.96));
+        float width=world.y< -20.?2.52:4.96;
+        float lines=1.-smoothstep(.003,.02,abs(abs(world.x)-width));
+        if(world.y< -30.)lines*=.34;
         vec3 col=vec3(.032,.048,.084)*pow(noise.x,1.35);
         col+=min(refl,vec3(3.))*(.13+.47*wetness)*(.36+.92*fresnel);
         col+=vec3(.08,.14,.18)*abs(ripple)*wetness;
@@ -91,7 +103,8 @@ export function pavement(scene,map) {
     `
   }))
   rain.frustumCulled=false;scene.add(rain)
-  return time=>{
+  return (time,inverted)=>{
+    wet.material.uniforms.eclipse.value=inverted
     rain.material.uniforms.clock.value=time
     wet.material.uniforms.clock.value=time
   }

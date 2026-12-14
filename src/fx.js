@@ -65,7 +65,7 @@ function swordRibbon(scene,hero){
   const colors=[],index=[]
   for(let i=0;i<n;i++){
     const a=1-i/(n-1)
-    colors.push(.02*a,.24*a,.52*a,.25*a,1.02*a,1.52*a,1.25*a,1.6*a,1.9*a)
+    colors.push(.22*a,.22*a,.22*a,1.06*a,1.06*a,1.06*a,1.9*a,1.9*a,1.9*a)
     if(i)for(let k=i*3;k<i*3+2;k++)index.push(k-3,k-2,k,k,k-2,k+1)
   }
   const pos=new T.BufferAttribute(new Float32Array(n*9),3).setUsage(T.DynamicDrawUsage)
@@ -74,7 +74,8 @@ function swordRibbon(scene,hero){
   trail.frustumCulled=false;trail.renderOrder=5;scene.add(trail)
   const points=[], a=new V(), b=new V()
   let prev=-1
-  return (time,active,finisher)=>{
+  return (time,active,finisher,id)=>{
+    if(time<prev)points.length=0
     if(time===prev)return
     prev=time
     if(active) {
@@ -95,7 +96,7 @@ function swordRibbon(scene,hero){
     }
     geo.setDrawRange(0,(points.length-1)*12);pos.needsUpdate=true
     trail.material.opacity=.8*(1-(time-points[0].t)/.15)
-    trail.material.color.setHex(finisher?0xffbe86:0xbbfeff)
+    trail.material.color.setHex(id==='ember'?(finisher?0xffdf83:0xff7922):id==='veil'?(finisher?0xffa4fb:0xab78ff):finisher?0xffdf95:0x68efff)
   }
 }
 
@@ -135,7 +136,7 @@ export function createFx(scene,hero){
     dust.push({x:rnd(-22,22),y:rnd(0,11),z:rnd(-22,22),c:i%3===0?0x85eaff:i%3===1?0xffce68:0x75b4f1,size:rnd(.035,.12)})
   }
   function update(dt,time,cam,state){
-    blade(time,state.attack && state.progress>.15 && state.progress<.72,state.attack===4)
+    blade(time,state.attack && state.progress>.15 && state.progress<.72,state.attack===4,state.blade)
     for(let i=pulses.length-1;i>=0;i--){
       const p=pulses[i], f=(p.t+=dt)/p.life
       if(f>=1){scene.remove(p.m);p.m.material.dispose();pulses.splice(i,1);continue}
@@ -152,7 +153,7 @@ export function createFx(scene,hero){
     }
     for (let i=0;i<dust.length;i++){
       const d=dust[i],t=time*.56+i
-      draw(d.x+Math.sin(t), (d.y+time*.21)%11,d.z+.6*Math.cos(t),d.c,d.size,.35+1.9*Math.sin(t*1.76)**6)
+      draw(d.x+Math.sin(t), (d.y+time*.21)%11,d.z+.6*Math.cos(t)+state.z,d.c,d.size,.35+1.9*Math.sin(t*1.76)**6)
     }
     for(let i=particles.length-1;i>=0;i--){
       const p=particles[i], a=1-(p.age+=dt)/p.life

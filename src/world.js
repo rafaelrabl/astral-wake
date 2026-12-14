@@ -1,9 +1,10 @@
 import * as T from 'three'
 import {assetUrl} from './assets.js'
 import {pavement} from './rain.js'
+import { cache, districtShards, streetFloor } from './district.js'
 import { emitSprite } from './fx.js'
 
-export const shards = [[8.8,-12],[-16.75,-6.1],[-10.9,14.7],[-32,-1],[32,1]]
+export const shards = [[8.8,-12],[-16.75,-6.1],[-10.9,14.7],[-32,-1],[32,1],...districtShards]
 export const seal = { x: 0, z: -5 }
 const pi = Math.PI
 const tau = pi*2
@@ -11,7 +12,7 @@ const stones = [-1,1].flatMap(s => [[24*s,0,1.8,.55],[28*s,-.6*s,1.55,1.15],[32*
 export function ground(x,z) {
   if (x*x+z*z <= 21*21) return 0
   for (const [px,pz,r,h] of stones) if ((x-px)**2+(z-pz)**2 <= (r+.17)**2) return h
-  return -30
+  return streetFloor(x,z)
 }
 export function approachAngle(a,b,f) {
   return a + Math.atan2(Math.sin(b-a),Math.cos(b-a))*Math.min(1,f)
@@ -85,7 +86,7 @@ function makeGround(scene,map) {
   }
   return (time,inverted)=>{
     islands.visible=!inverted
-    update(time)
+    update(time,inverted)
   }
 }
 
@@ -183,14 +184,53 @@ function makeShard(scene,[x,z],i) {
   frame.scale.y=1.52
   root.add(frame)
   const glow=emitSprite(root,0x2fdcff,2.7,.8)
-  const light=new T.PointLight(0x23dbff,3.2,3.4)
-  root.add(light)
+  if(z<20)root.add(new T.PointLight(0x23dbff,3.2,3.4))
+  const baseY=root.position.y
   return (time,taken)=>{
     root.visible=!taken
-    root.position.y=ground(x,z)+1.35+.14*Math.sin(time*2+i)
+    if(taken)return
+    root.position.y=baseY+.14*Math.sin(time*2+i)
     core.rotation.y=time*2
     frame.rotation.y=time*1.1+i
     glow.material.opacity=.68+.16*Math.sin(time*3)
+  }
+}
+
+function makeCache(scene){
+  // The violet astrolabe marks the last jump of the west roof route.
+  const root=new T.Group(),dial=new T.Group()
+  root.position.set(cache.x,cache.y+.06,cache.z)
+  scene.add(root);root.add(dial)
+  const moon=new T.MeshBasicMaterial({color:0xffe6ae,side:T.DoubleSide})
+  const lilac=new T.MeshBasicMaterial({color:0xc2a1ff,side:T.DoubleSide})
+  const stone=new T.MeshPhongMaterial({color:0x301f48,specular:0x948ccb})
+  const hoop=(r,w,m)=>new T.Mesh(new T.TorusGeometry(r,w,5,48),m)
+  const plinth=new T.Mesh(new T.CylinderGeometry(.96,1.22,.23,8),stone)
+  root.add(plinth)
+  for(const [r,m] of [[1.14,lilac],[.89,moon],[.57,lilac]]){
+    const circle=hoop(r,.026,m)
+    circle.rotation.x=-pi/2;circle.position.y=.13;root.add(circle)
+  }
+  const cage=hoop(.85,.024,moon)
+  dial.add(cage,hoop(.79,.018,lilac))
+  const star=new T.Mesh(new T.OctahedronGeometry(.44),lilac)
+  star.scale.set(.55,1.48,.55);dial.add(star)
+  for(let i=0;i<8;i++){
+    const a=pi*i/4,mark=new T.Mesh(star.geometry,i%2?lilac:moon)
+    mark.position.set(Math.sin(a)*.85,Math.cos(a)*.85,0)
+    mark.rotation.z=-a;mark.scale.set(.14,i%2?.24:.58,.14);dial.add(mark)
+  }
+  const glow=emitSprite(dial,0xa03bff,7,1)
+  const beam=new T.Mesh(new T.CylinderGeometry(.036,.29,10,12),new T.MeshBasicMaterial({
+    color:0xad78ff,transparent:true,opacity:.32,blending:T.AdditiveBlending,depthWrite:false
+  }))
+  beam.position.y=5;root.add(beam)
+  return (t,taken)=>{
+    root.visible=!taken
+    dial.position.y=1.6+.1*Math.sin(t*2)
+    dial.rotation.y=.6*Math.sin(t)
+    cage.rotation.x=t;star.rotation.y=t*1.6
+    glow.material.opacity=.95+.26*Math.sin(3*t)
   }
 }
 
@@ -215,7 +255,9 @@ export async function makeWorld(scene){
   const rain=makeGround(scene,maps.onyx)
   const updateSeal=makeSeal(scene)
   const crystals=shards.map((p,i)=>makeShard(scene,p,i))
-  return (time,camera,phase,taken,inverted)=>{
+  const prize=makeCache(scene)
+  return (time,camera,phase,taken,inverted,cacheOpen)=>{
+    prize(time,inverted||cacheOpen)
     rain(time,inverted)
     sky.position.copy(camera.position)
     updateSeal(time,phase==='explore',camera)

@@ -11,7 +11,8 @@ import {createHero} from './hero.js'
 import {createFoe} from './foes.js'
 import {createCity} from './city.js'
 import {createEclipse} from './eclipse.js'
-import {makeWorld,ground,approachAngle} from './world.js'
+import {obstruction} from './district.js'
+import {makeWorld,shards,ground,approachAngle} from './world.js'
 import {createFx,shadow,telegraph,emitSprite} from './fx.js'
 import {createAudio} from './audio.js'
 import {Run} from './run.js'
@@ -61,15 +62,21 @@ function setSound(m){
 setSound(muted)
 const {min,max,sin,cos,hypot}=Math
 let run,menu='',freeze=0,slow=0,shake=0,followTime=0,flash=0
+let chaseDistance=1,steer=0,clearance=0
 let yaw=0,pitch=.13,orbit=0,zoom=0,camY=0,camX=0,camZ=13,battle=0
 const hitLight=new T.PointLight(0xa6f4ff,0,6)
 scene.add(hitLight)
 const foeModels=new Map(),balls=new Map(),pool=[]
-function newRun(){
+function newRun(atSquare=false,save=null){
   run=new Run(city.colliders,event)
+  if(atSquare){
+    run.restoreSquare(save)
+    Object.assign(run.p,{x:0,z:13,y:0})
+    run.lastGround={x:0,z:13,y:0}
+  }
   audio.setBattle(false)
   yaw=camX=camY=battle=zoom=freeze=slow=shake=orbit=followTime=0
-  camZ=13;pitch=.13;inversion=0
+  camZ=run.p.z;pitch=.13;inversion=0;chaseDistance=1;steer=0
   for(const [e,m] of foeModels)removeFoe(e,m)
 }
 function removeFoe(e,m){
@@ -87,9 +94,13 @@ function onMenu(action){
   input.reset()
   menu='';closeMenu();audio.play('click')
   if(action==='free'){run.p.attack=run.p.cast=run.p.dodge=0;run.phase='free';run.p.hp=run.p.max;run.p.mp=60}
-  if(action==='restart'||action==='explore'){
-    newRun()
-    if(action==='restart'){run.p.z=camZ=-1.42;run.startWave()}
+  if(action.startsWith('equip-'))run.equip(action.slice(6))
+  if(action==='explore')newRun()
+  if(action==='square'||action==='restart'){
+    const arena=action==='square'||run.wave>0||(!run.p.dead&&run.p.z<19.5)
+    if(arena&&!run.squareSave)run.saveSquare()
+    newRun(arena,run.squareSave)
+    if(arena&&action==='restart'){run.p.z=camZ=-1.42;run.startWave()}
   }
   if(/^[012]$/.test(action))run.choose(Number(action))
 }
@@ -102,7 +113,12 @@ function pause(){
   if(menu==='pause')onMenu('resume')
   else if(!menu&&run.phase!=='dying')openMenu('pause')
 }
+function cycleBlade(){
+  if(menu)return
+  if(!run.switchBlade())toast('Clear the Arcade patrol or find the rooftop cache')
+}
 function command(key){
+  if(key==='KeyR'&&!menu){cycleBlade();return true}
   if(key==='KeyM'){setSound(!muted);return true}
   if(key==='KeyF'){full();return true}
   if(key==='Escape'||key==='KeyP'){pause();return true}
@@ -118,15 +134,16 @@ const input=inputManager(canvas,{
   blocked:()=>!!menu,command,unlock:()=>audio.unlock(),
   orbit(dx,dy){
     if(menu)return
-    yaw+=dx;pitch=max(-.085,min(.77,pitch+dy));orbit=2.2
+    yaw+=dx;pitch=max(-.085,min(.77,pitch+dy));orbit=2.2;steer=0
     if(run.lock&&Math.abs(dx)>.01)run.lock=null
   }
 })
+$('#blade').onclick=cycleBlade
 $('#pause').onclick=pause
 $('#sound').onclick=()=>setSound(!muted)
 $('#full').onclick=full
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&run.phase==='battle'&&!menu)pause()
+  if(document.hidden&&(run.phase==='battle'||run.inStreet)&&!menu)pause()
   audio.setMuted(document.hidden||muted)
 })
 canvas.addEventListener('wheel',e=>{
@@ -135,9 +152,32 @@ canvas.addEventListener('wheel',e=>{
 function event(name,data){
   const p=run.p
   switch(name){
+    case 'patrol':
+      audio.setBattle(true);audio.play('spawn');steer=0
+      toast(data.name+'   ·   Ambush')
+      break
+    case 'safe':
+      audio.setBattle(false);followTime=0
+      if(data){orbit=0;steer=.95}
+      break
+    case 'equip':{
+      const color=parseInt(data.color.slice(1),16)
+      audio.play('upgrade')
+      fx.ring(p.x,p.y,p.z,color,2.4,.48)
+      fx.burst(p.x,p.y+1,p.z,color,36,3,.44,-5)
+      toast(data.name+' equipped   ·   '+(input.touch?'Tap blade':'R')+' to switch')
+      break
+    }
+    case 'finisher':{
+      const color=p.blade==='ember'?0xff8627:0xd291ff
+      fx.ring(p.x,p.y,p.z,color,data,.38)
+      fx.ring(p.x,p.y+.13,p.z,0xffe6a3,data*.92,.29)
+      fx.burst(p.x,p.y+.5,p.z,color,44,7,.4,3)
+      break
+    }
     case 'spawn':
-      fx.ring(data.x,0,data.z,0xcb53ff,1.7,.62)
-      fx.burst(data.x,.1,data.z,0x9647ff,21,2.4,.42,-9)
+      fx.ring(data.x,data.y,data.z,0xcb53ff,1.7,.62)
+      fx.burst(data.x,data.y+.1,data.z,0x9647ff,21,2.4,.42,-9)
       break
     case 'wave':
       showWave(data)
@@ -151,12 +191,12 @@ function event(name,data){
       break
     case 'impact': {
       const {amount,e,heavy,magic}=data
-      const color=magic?0x5cdfff:heavy?0xffbc53:0xffe399
-      const h=e.boss?1.56:1.04
+      const color=magic?0x5cdfff:p.blade==='ember'?0xff9132:p.blade==='veil'?0xbe88ff:heavy?0xffbc53:0xffe399
+      const h=e.y+(e.boss?1.56:1.04)
       damageTag(camera,e,amount,heavy)
       fx.burst(e.x,h,e.z,color,heavy?29:16,heavy?8:5,.45)
       fx.flash(e.x,h,e.z,0xffffff,heavy?2.45:1.6,.19)
-      if(heavy)fx.ring(e.x,0,e.z,color,2.45,.29)
+      if(heavy)fx.ring(e.x,e.y,e.z,color,2.45,.29)
       hitLight.position.set(e.x,h,e.z)
       hitLight.color.setHex(color)
       flash=19
@@ -176,12 +216,12 @@ function event(name,data){
       fx.burst(data.x,.27,data.z,0xff2077,75,7,.54)
       break
     case 'kill':
-      fx.burst(data.x,1.3,data.z,0xc799ff,37,4.2,.42,-4)
+      fx.burst(data.x,data.y+1.3,data.z,0xc799ff,37,4.2,.42,-4)
       if(data.boss){slow=.94;fx.beam(data.x,0,data.z,0xaf8bff)}
       audio.play('kill');break
     case 'cast': audio.play('cast');followTime=.62;break
     case 'beam':
-      fx.beam(data.x,0,data.z,0x48deff)
+      fx.beam(data.x,max(0,ground(data.x,data.z)),data.z,0x48deff)
       hitLight.position.set(data.x,1,data.z);hitLight.color.setHex(0x73caff);flash=41
       break
     case 'hurt':
@@ -202,7 +242,7 @@ function event(name,data){
       if(data.blast)fx.beam(data.tx,0,data.tz,0xd63194)
       else fx.ring(data.tx,0,data.tz,0xfe265a,data.rad,.25)
       break
-    case 'pop':fx.burst(data.x,1,data.z,0xe54493);break
+    case 'pop':fx.burst(data.x,data.y,data.z,0xe54493);break
     case 'low': toast('Need '+run.cost+' MP');break
     case 'lock':
       if(!data&&run.live.length===0)toast('No target in range')
@@ -210,14 +250,14 @@ function event(name,data){
     case 'pickup':
       fx.burst(p.x,p.y+1,p.z,0x2beaff,45,3,.43,-5)
       audio.play('pickup')
-      toast('Star shard   '+run.taken.size+' / 5    ·    +5 max HP')
+      toast('Star shard   '+run.taken.size+' / '+shards.length+'    ·    +5 max HP')
       break
-    case 'return':toast('Returned to the plaza');break
+    case 'return':toast('Returned to safety');break
     case 'choice':case 'victory':case 'defeat':
       audio.setBattle(false);audio.play(name==='choice'?'upgrade':name)
       openMenu(name)
       break
-    case 'gift': audio.play('upgrade');break
+    case 'gift': audio.play('upgrade');toast(data.name+'   ·   Power gained');break
   }
 }
 const waveFX=new T.Group()
@@ -260,12 +300,13 @@ function actors(dt){
       foeModels.set(e,m)
     }
     e.time=run.time+e.id*.15
-    m.root.position.set(e.x,0,e.z);m.root.rotation.y=e.yaw
-    m.shadow.position.set(e.x,.025,e.z)
+    m.root.position.set(e.x,e.y,e.z);m.root.rotation.y=e.yaw
+    m.shadow.position.set(e.x,e.y+.025,e.z)
     const warned=e.mode==='windup'||(e.mode==='strike'&&!e.contact)
     m.ring.update(e.tx,e.tz,e.rad,warned?(e.mode==='strike'?1:e.progress):0)
+    if(warned)m.ring.root.position.y=e.y+.04
     m.update(dt,e);m.tag.update(camera,e,run.lock===e)
-    if(warned&&e.ranged&&!e.boss&&dt>0)fx.flash(e.x,1.28,e.z,0xff2a78,.6+e.progress*.7,.055)
+    if(warned&&e.ranged&&!e.boss&&dt>0)fx.flash(e.x,e.y+1.28,e.z,0xff2a78,.6+e.progress*.7,.055)
   }
   for(const [o,m] of balls)if(!run.orbs.includes(o)){
     scene.remove(m);m.material.dispose();balls.delete(o)
@@ -280,28 +321,45 @@ function actors(dt){
 function frameCamera(dt){
   const p=run.p
   const damp=k=>1-Math.exp(-dt*k)
-  battle+=((run.phase==='battle'?1:0)-battle)*damp(3.2)
+  const street=p.z>19.5
+  battle+=((run.phase==='battle'?1:run.inStreet?.64:0)-battle)*damp(3.2)
   orbit-=dt;followTime-=dt
   const target=run.lock || (followTime>0?(run.focus?.hp?run.focus:run.nearest(Infinity,yaw)):null)
   if(target&&(run.lock||orbit<=0)){
     const a=Math.atan2(p.x-target.x,p.z-target.z)
     yaw=approachAngle(yaw,a,damp(run.lock?8:4.8))
   }
-  if(orbit<=0&&battle>.1)pitch+=(.16-pitch)*damp(2)
+  if(steer>0){
+    steer-=dt
+    yaw=approachAngle(yaw,0,damp(5))
+  }
+  if(orbit<=0){
+    const high=street&&p.y>1.3&&ground(p.x,p.z)>0
+    const base=high?.34:street?.12:.16
+    pitch+=(base-pitch)*damp(2)
+  }
   camX+=(p.x-camX)*damp(16);camZ+=(p.z-camZ)*damp(16)
   camY+=(max(-.4,p.y)-camY)*damp(6.7)
-  const focus=1.93+.26*battle
+  const focus=1.82+.26*battle
   const dist=(5.84+battle*1.66+zoom+max(0,min(2.35,(1-camera.aspect)*4)))
   const tilt=pitch+.175*battle
   const radius=dist*cos(tilt)
   const right=(1-battle)*min(.88,camera.aspect*.53)
   // Place the hero slightly left of the vanishing point until combat pulls back the camera.
   camera.position.set(camX+sin(yaw)*radius+cos(yaw)*right,camY+focus+dist*sin(tilt)+.28,camZ+cos(yaw)*radius-sin(yaw)*right)
+  const anchor={x:camX,y:camY+1.25,z:camZ}
+  const wall=obstruction(anchor,camera.position,.21)
+  // Pull the camera inside a narrow alley, then ease it back out on exit.
+  // Very close intervening walls are cut away by the facade shader.
+  const allowed=max(.47,wall)
+  chaseDistance=min(allowed,chaseDistance+(allowed-chaseDistance)*damp(6.5))
+  camera.position.lerp(anchor,1-chaseDistance)
+  clearance=wall<.47?camera.position.distanceTo(anchor)-.12:0
   camera.rotation.set(-tilt,yaw,0,'YXZ')
   camera.position.x+=(Math.random()-.5)*shake
   camera.position.y+=(Math.random()-.5)*shake
   shake*=Math.exp(-dt*14)
-  camera.fov=54+2*battle+(p.dodge?sin(p.dodge*Math.PI)*4:0)
+  camera.fov=54+2*battle+(1-chaseDistance)*24+(p.dodge?sin(p.dodge*Math.PI)*4:0)
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
 newRun()
@@ -323,10 +381,10 @@ function animate(now){
   }
   frameCamera(dt)
   actors(step)
-  world(run.time,camera,run.phase,run.taken,run.eclipse)
+  world(run.time,camera,run.phase,run.taken,run.eclipse,run.unlocked.has('veil'))
   inversion=min(1,max(0,inversion+(run.eclipse?1:-1)*step*1.12))
   buildings.visible=inversion<1
-  city.update(step,run.time,camera,inversion)
+  city.update(step,run.time,camera,inversion,clearance)
   eclipse(camera,run.time,inversion)
   fx.update(step,run.time,camera,run.p)
   drawHUD(run,camera,input)

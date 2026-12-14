@@ -1,4 +1,16 @@
 import {shards, seal, ground, approachAngle} from './world.js'
+import {chaseTarget} from './chase.js'
+import {cache, entrance, patrols, streetWalls, obstruction, watch} from './district.js'
+
+export const blades=[
+  {id:'tide',name:'Tideglass',color:'#7cecff',desc:'Recover 6 MP per hit. Cast Starfall more often.'},
+  {id:'ember',name:'Solstice',color:'#ffad62',desc:'Each combo ends in a solar burst for 30 extra damage.'},
+  {id:'veil',name:'Nightfall',color:'#d2a3ff',desc:'Slash 20% faster and deal 50% more damage in the air.'},
+]
+function visible(a,b){
+  if(a.z<18&&b.z<18)return true
+  return obstruction({x:a.x,y:(a.y||0)+1,z:a.z},{x:b.x,y:(b.y||0)+1,z:b.z})===1
+}
 const {cos,sin,hypot,atan2,min,max,abs}=Math
 const attacks=[0,.345,.33,.41,.58]
 export const upgrades=[
@@ -8,6 +20,10 @@ export const upgrades=[
   {id:'blink',name:'Afterimage',desc:'Dodge twice as often. Leave a damaging shockwave behind.',icon:'dash'},
   {id:'guard',name:'Iron Halo',desc:'Gain 30 max HP and take 25% less damage.',icon:'jump'},
   {id:'flux',name:'Overflow',desc:'Cut the cost of Starfall in half. Restore MP twice as fast.',icon:'cast'},
+  {id:'wings',name:'Skybound',desc:'Gain a third jump and deal 40% more damage in the air.',icon:'jump'},
+  {id:'echo',name:'Twin Comet',desc:'Starfall strikes a second time for half damage.',icon:'cast'},
+  {id:'harvest',name:'Soul Bloom',desc:'Each enemy defeated restores 12 HP and 10 MP.',icon:'dash'},
+  {id:'nova',name:'Supernova',desc:'Finishers reach twice as far and deal 50% more damage.',icon:'attack'},
 ]
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 const bearing=(a,b)=>atan2(a.x-b.x,a.z-b.z)
@@ -29,10 +45,10 @@ function mode(e,s,t){
 function go(o,yaw,d){o.x-=sin(yaw)*d;o.z-=cos(yaw)*d}
 
 export class Run {
-  constructor(colliders=[],emit=()=>{}){
+  constructor(colliders=[],emit=()=>{},start=entrance){
     this.colliders=colliders
     this.emit=emit
-    this.p={x:0,y:0,z:13,yaw:0,vx:0,vz:0,vy:0,airborne:false,jumps:0,speed:0,
+    this.p={...start,blade:'tide',yaw:0,vx:0,vz:0,vy:0,airborne:false,jumps:0,speed:0,
       hp:100,max:100,mp:60,inv:0,hit:0,attack:0,progress:0,cast:0,dodge:0,
       lastCut:0,cutWindow:0,dashCd:0,castCd:0,queued:false,dead:false}
     this.time=0;this.elapsed=0;this.phase='explore';this.wave=0
@@ -40,7 +56,51 @@ export class Run {
     this.foes=[];this.orbs=[];this.taken=new Set();this.gifts=new Set()
     this.id=0;this.meleeBuffer=0;this.lock=null;this.focus=null;this.clearTime=0
     this.eclipse=false;this.pulses=[]
-    this.lastGround={x:0,y:0,z:13}
+    this.lastGround={...start}
+    this.unlocked=new Set(['tide'])
+    this.cleared=new Set()
+    this.patrol=null;this.streetChoice=false;this.comet=null
+    this.squareSave=null
+  }
+  get inStreet(){return !!this.patrol}
+  get area(){
+    const {x,y,z}=this.p
+    if(z<19.5)return 'Eclipse Square'
+    if(y>=1.35&&ground(x,z)>0)return 'Crown Heights'
+    if(z<36)return 'North Gate'
+    if(Math.abs(x)>12)return x<0?'Silk Alley':'Lantern Alley'
+    return z>80?'Starfall Arcade':z>53?'Lantern Row':'Bell Court'
+  }
+  get objective(){
+    if(this.patrol===watch)return 'Rooftop sentries  ·  '+this.live.length+' left'
+    if(this.patrol)return 'Defeat the patrol  ·  '+this.live.length+' left'
+    if(this.p.z<19.5)return 'Approach the rift'
+    if(this.onCacheRoute)return 'Jump to the violet beacon'
+    return 'Reach Eclipse Square'
+  }
+  get onCacheRoute(){
+    const {x,y,z}=this.p
+    return !this.unlocked.has('veil')&&x < -2&&y>1.3&&z>=42&&z<95
+  }
+  get waypoint(){
+    if(this.onCacheRoute)return {...cache,y:cache.y+3}
+    if(this.p.z>34)return {x:0,y:3.6,z:31}
+    return {...seal,y:3.8}
+  }
+  equip(id){
+    if(!this.unlocked.has(id)||this.p.blade===id||this.p.dead)return false
+    this.p.blade=id
+    this.emit('equip',blades.find(b=>b.id===id))
+    return true
+  }
+  switchBlade(){
+    const owned=blades.filter(b=>this.unlocked.has(b.id))
+    const i=owned.findIndex(b=>b.id===this.p.blade)
+    return this.equip(owned[(i+1)%owned.length].id)
+  }
+  unlock(id){
+    this.unlocked.add(id)
+    this.equip(id)
   }
   get cost(){return this.gifts.has('flux')?10:20}
   get live(){return this.foes.filter(e=>e.hp>0)}
@@ -50,7 +110,7 @@ export class Run {
     for(const e of this.foes){
       if(e.hp<=0)continue
       const d=distance(this.p,e)
-      if(d>range)continue
+      if(d>range||!visible(this.p,e))continue
       const value=d-.93*cos(yaw-bearing(this.p,e))-(this.lock===e?3:0)
       if(value<score){score=value;best=e}
     }
@@ -59,15 +119,76 @@ export class Run {
   spawn(kind,x,z){
     const boss=kind==='warden',imp=kind==='imp'
     const hp=boss?780:imp?76:86
-    const e={id:this.id++,kind,x,z,hp,max:hp,boss,imp,yaw:0,speed:0,hit:0,
+    const e={id:this.id++,kind,x,z,y:this.patrol?.y||0,hp,max:hp,boss,imp,yaw:0,speed:0,hit:0,
       vx:0,vz:0,cd:.22+this.id%4*.21,turn:this.id%2?1:-1,step:0,r:boss?1.02:imp?.5:.58}
-    constrain(e,14.7)
+    if(!this.inStreet)constrain(e,14.7)
+    else streetWalls(e,e.y,e.r)
     e.yaw=bearing(e,this.p)
     mode(e,'spawn',.65)
     this.foes.push(e)
     this.emit('spawn',e)
   }
+  beginPatrol(patrol){
+    this.patrol=patrol;this.clearTime=0
+    this.emit('patrol',patrol)
+    for(const group of patrol.members)this.spawn(...group)
+  }
+  visitStreets(){
+    const p=this.p
+    if(!this.unlocked.has('veil')&&hypot(p.x-cache.x,p.z-cache.z,p.y-cache.y)<1.9){
+      if(this.inStreet)this.clearStreet(false)
+      p.hp=p.max;p.mp=60
+      if(this.phase==='explore')this.beginPatrol(watch)
+      this.unlock('veil')
+      return
+    }
+    if(this.phase==='free')return
+    if(this.patrol){
+      // A runner can break contact, then come back for the reward.
+      const leave=this.patrol===watch
+        ? p.y<cache.y-.8||distance(p,cache)>7
+        : distance(p,this.patrol)>17||(!p.airborne&&p.y>1.3)
+      if(this.live.length&&leave){
+        this.clearStreet(false)
+      }
+      return
+    }
+    if(p.z<=19||p.y>1.35)return
+    for(const patrol of patrols){
+      if(this.cleared.has(patrol)||distance(p,patrol)>8.8||!visible(p,patrol))continue
+      this.beginPatrol(patrol)
+      break
+    }
+  }
+  clearStreet(won){
+    const group=this.patrol
+    this.foes=[];this.orbs=[];this.patrol=this.lock=this.focus=this.comet=null
+    this.clearTime=this.chain=0
+    this.emit('safe',won)
+    if(!won)return
+    this.cleared.add(group)
+    if(group===patrols[0]){
+      this.p.hp=min(this.p.max,this.p.hp+35);this.p.mp=60
+      this.unlock('ember')
+    }else{
+      this.streetChoice=true
+      this.offer()
+    }
+  }
+  // Arena retries keep the loadout earned on the way in, without stacking gifts.
+  saveSquare(){
+    const {blade,max}=this.p
+    this.squareSave={blade,max,unlocked:[...this.unlocked],gifts:[...this.gifts],
+      taken:[...this.taken],cleared:[...this.cleared],kills:this.kills,best:this.best,elapsed:this.elapsed}
+  }
+  restoreSquare(save){
+    if(!save)return
+    for(const key of ['taken','cleared','unlocked','gifts'])this[key]=new Set(save[key])
+    for(const key of ['kills','best','elapsed'])this[key]=save[key]
+    Object.assign(this.p,{max:save.max,hp:save.max,blade:save.blade})
+  }
   startWave(){
+    if(!this.wave)this.saveSquare()
     this.phase='battle'
     this.wave++
     this.clearTime=0
@@ -97,20 +218,23 @@ export class Run {
     this.p.hp=min(this.p.max,this.p.hp+35+(id==='guard'?30:0))
     this.p.mp=60
     this.emit('gift',this.options[i])
-    this.startWave()
+    if(this.streetChoice){
+      this.streetChoice=false;this.phase='explore'
+    }else this.startWave()
   }
   complete(){
-    this.chain=0;this.orbs.length=0;this.lock=null
+    this.chain=0;this.orbs.length=0;this.lock=this.focus=this.comet=null
     if(this.wave===3){
       this.eclipse=false
       this.phase='victory';this.emit('victory')
-    }else{
-      this.phase='choice'
-      const available=upgrades.filter(u=>!this.gifts.has(u.id))
-      this.options=[]
-      for(let i=0;i<3;i++)this.options.push(available.splice(Math.floor(Math.random()*available.length),1)[0])
-      this.emit('choice',this.options)
-    }
+    }else this.offer()
+  }
+  offer(){
+    this.phase='choice'
+    const available=upgrades.filter(u=>!this.gifts.has(u.id))
+    this.options=[]
+    for(let i=0;i<3;i++)this.options.push(available.splice(Math.floor(Math.random()*available.length),1)[0])
+    this.emit('choice',this.options)
   }
   damage(e,amount,force,magic=false){
     if(!e.hp || e.mode==='spawn'&&e.progress<.31)return
@@ -129,13 +253,16 @@ export class Run {
     this.hits++;this.chain++;this.chainTimer=2.3
     this.best=max(this.chain,this.best)
     if(this.hits%4===0&&this.gifts.has('drain'))this.p.hp=min(this.p.max,this.p.hp+6)
-    if(!magic)this.p.mp=min(60,this.p.mp+3)
+    if(!magic)this.p.mp=min(60,this.p.mp+(this.p.blade==='tide'?6:3))
     const a=bearing(this.p,e)
     e.vx=-sin(a)*force*(e.boss?.1:1)
     e.vz=-cos(a)*force*(e.boss?.1:1)
     this.emit('impact',{e,amount,heavy:force>6,magic})
     if(!e.hp){
       mode(e,'dead',.4)
+      if(this.gifts.has('harvest')){
+        this.p.hp=min(this.p.max,this.p.hp+12);this.p.mp=min(60,this.p.mp+10)
+      }
       this.kills++;this.emit('kill',e)
       if(this.lock===e)this.lock=this.nearest()
     }else if(!e.boss && e.mode!=='strike' && (e.mode!=='windup'||force>6)){
@@ -169,11 +296,21 @@ export class Run {
     this.meleeBuffer=0
     this.focus=this.nearest(aimForward?7.5:15)
     if(this.focus)p.yaw=bearing(p,this.focus)
-    this.struck=new Set()
+    this.struck=new Set();this.finisher=false
     this.emit('swing',p.attack)
+  }
+  meteor(target,echo=false){
+    this.emit('beam',target)
+    const boost=this.gifts.has('storm')
+    for(const e of this.live)if(distance(e,target)<(boost?6.6:4.7)&&visible(target,e)){
+      this.damage(e,(boost?88:44)*(echo?.5:1),8,true)
+    }
+    if(!echo&&this.gifts.has('echo'))this.comet={x:target.x,z:target.z,t:.4}
   }
   fight(dt,input,yaw){
     const p=this.p
+    if(this.comet&&(this.comet.t-=dt)<=0){this.meteor(this.comet,true);this.comet=null}
+    if(this.lock&&!visible(p,this.lock))this.lock=null
     if(input.press.has('attack'))this.meleeBuffer=.24
     else this.meleeBuffer=max(0,this.meleeBuffer-dt)
     p.queued=input.hold||this.meleeBuffer>0
@@ -189,7 +326,7 @@ export class Run {
       if(p.airborne)p.vy=max(p.vy,1.3)
       this.emit('dodge',p)
       if(this.gifts.has('blink')){
-        for(const e of this.live)if(distance(p,e)<3.8)this.damage(e,23,7,true)
+        for(const e of this.live)if(distance(p,e)<3.8&&visible(p,e))this.damage(e,23,7,true)
       }
     }
     if(p.dodge){
@@ -198,7 +335,7 @@ export class Run {
       if(p.dodge>=1)p.dodge=0
       return
     }
-    if(input.press.has('jump')&&p.jumps<2){
+    if(input.press.has('jump')&&p.jumps<(this.gifts.has('wings')?3:2)){
       p.vy=p.jumps?8.8:10;p.jumps++;p.airborne=true
       this.emit('jump',p)
     }
@@ -216,9 +353,7 @@ export class Run {
       p.cast+=dt/.62
       if(last<.38&&p.cast>=.38){
         const target=this.focus||{x:p.x-3*sin(p.yaw),z:p.z-3*cos(p.yaw)}
-        this.emit('beam',target)
-        const boost=this.gifts.has('storm')
-        for(const e of this.live)if(distance(e,target)<(boost?6.6:4.7))this.damage(e,boost?88:44,8,true)
+        this.meteor(target)
       }
       if(p.cast>=1)p.cast=0
       return
@@ -226,22 +361,31 @@ export class Run {
     if(!p.attack&&p.queued)this.cut(input.mag>.1)
     if(p.attack){
       const n=p.attack
-      p.progress+=dt/attacks[n]
+      p.progress+=dt*(p.blade==='veil'?1.2:1)/attacks[n]
       if(p.progress<.46){
-        if(this.focus?.hp){
+        if(this.focus?.hp&&visible(p,this.focus)){
           const d=distance(p,this.focus)
           p.yaw=approachAngle(p.yaw,bearing(p,this.focus),dt*29)
           go(p,p.yaw,min(max(0,d-.93-this.focus.r),dt*(n===4?20:19)))
         }else go(p,p.yaw,dt*4.85)
       }
       if(p.progress>=.32&&p.progress<.68){
+        if(n===4&&!this.finisher){
+          this.finisher=true
+          if(p.blade==='ember'||this.gifts.has('nova'))this.emit('finisher',this.gifts.has('nova')?7.7:3.85)
+        }
         for(const e of this.live){
           const d=distance(p,e)
           const arc=cos(p.yaw-bearing(p,e))
-          if(this.struck.has(e)||d>(n===4?3.85:2.55)+e.r||p.y>(e.boss?4.7:3.18))continue
+          const nova=n===4&&this.gifts.has('nova')
+          const reach=nova?7.7:n===4?3.85:2.55
+          if(this.struck.has(e)||d>reach+e.r||abs(p.y-e.y)>(e.boss?4.7:3.18)||!visible(p,e))continue
           if(n!==4 && arc<-.18 && d>1.45)continue
           this.struck.add(e)
-          const dmg=[0,19,21,24,39][n]*(this.gifts.has('edge')?1.35:1)*(p.airborne?1.18:1)
+          let dmg=[0,19,21,24,39][n]*(this.gifts.has('edge')?1.35:1)
+          if(p.airborne)dmg*=1.18*(p.blade==='veil'?1.5:1)*(this.gifts.has('wings')?1.4:1)
+          if(nova)dmg*=1.5
+          if(n===4&&p.blade==='ember')dmg+=30
           this.damage(e,dmg,n===4?11:3.2)
         }
       }
@@ -255,6 +399,7 @@ export class Run {
     const p=this.p
     p.hit=max(0,p.hit-dt*3.4)
     for(const key of ['inv','castCd','dashCd','cutWindow'])p[key]=max(0,p[key]-dt)
+    const onDeck=this.patrol===watch&&!p.airborne
     this.fight(dt,input,yaw)
     const damp=1-Math.exp(-dt*(p.airborne?8:17))
     const speed=(p.dodge?0:p.attack||p.cast?1.55:7.8)*input.mag
@@ -272,12 +417,19 @@ export class Run {
     p.y+=dt*p.vy
     if(!this.eclipse)for(const c of this.colliders)if(p.y<(c.h??1.1))separate(p,c,c.r+.31)
     if(this.phase==='battle')constrain(p,18.75)
-    else if(abs(p.z)>2.35&&abs(p.x)<21)constrain(p,20.2)
+    else if((p.z>=19.8&&abs(p.x)<3.1)||p.z>20.2){
+      streetWalls(p,max(old,p.y),.33)
+    }else if(abs(p.z)>2.35&&abs(p.x)<21)constrain(p,20.2)
+    // Auto-lunges stop just inside a roof lip. Running, dodging or jumping
+    // still lets the player leave the fight in any direction.
+    if(onDeck&&p.attack&&input.mag<.1){
+      p.x=max(-11.68,min(-4.32,p.x));p.z=max(42.32,min(50.68,p.z))
+    }
     const floor=ground(p.x,p.z)
     if(p.y<=floor&&old>=floor-.28&&p.vy<=0){
       if(p.airborne&&p.vy<-5)this.emit('land',p)
       p.y=floor;p.vy=0;p.jumps=0;p.airborne=false
-      if(hypot(p.x,p.z)<19.8)this.lastGround={x:p.x,y:0,z:p.z}
+      if(hypot(p.x,p.z)<19.8||p.z>=20)this.lastGround={x:p.x,y:p.y,z:p.z}
     }else p.airborne=true
     if(p.y<-4){
       Object.assign(p,this.lastGround,{vy:0,vx:0,vz:0,dodge:0,attack:0,cast:0})
@@ -289,7 +441,8 @@ export class Run {
         this.emit('pickup',p)
       }
     })
-    if(this.phase==='explore'&&distance(p,seal)<3.7)this.startWave()
+    if(this.phase==='explore'||this.phase==='free')this.visitStreets()
+    if(this.phase==='explore'&&!this.inStreet&&distance(p,seal)<3.7)this.startWave()
   }
   enemy(e,dt){
     const p=this.p
@@ -308,7 +461,7 @@ export class Run {
       e.yaw=approachAngle(e.yaw,a,dt*9)
       const rush=e.boss&&this.eclipse
       const occupied=this.foes.filter(v=>v!==e&&v.mode==='windup').length>=2
-      if(e.cd<=0&&((d<reach&&!occupied)||e.boss)){
+      if(e.cd<=0&&((d<reach&&!occupied&&visible(e,p))||e.boss)){
         e.step++
         e.blast=e.boss && (d>5||e.step%3===0)
         e.ranged=!melee||e.blast
@@ -324,10 +477,19 @@ export class Run {
         mode(e,'windup',e.boss?(rush?.7:1.02):e.imp?.65:.89)
       }else{
         const speed=e.boss?(rush?4.5:3.05):e.imp?3.52:2.54
-        const forward=melee?(d>reach*.8?1:0):d>10?1:d<6?-1:0
-        go(e,a,speed*forward*dt)
-        go(e,a+e.turn*Math.PI/2,dt*speed*(forward===0?.81:.14))
-        e.speed=forward===0?.55:1;e.mode='move'
+        const target=this.inStreet&&!e.y?chaseTarget(e,p):p
+        if(target!==p){
+          const heading=bearing(e,target)
+          go(e,heading,min(speed*dt,distance(e,target)))
+          e.yaw=approachAngle(e.yaw,heading,dt*14)
+          e.speed=1
+        }else{
+          const forward=melee?(d>reach*.8?1:0):d>10?1:d<6?-1:0
+          go(e,a,speed*forward*dt)
+          go(e,a+e.turn*Math.PI/2,dt*speed*(forward===0?.81:.14))
+          e.speed=forward===0?.55:1
+        }
+        e.mode='move'
       }
     }else if(e.mode==='windup'){
       if(e.progress>=1){
@@ -344,10 +506,10 @@ export class Run {
           this.emit('quake',e)
         }else if(e.ranged&&!e.boss){
           const angle=atan2(e.x-e.tx,e.z-e.tz)
-          this.orbs.push({x:e.x,z:e.z,y:1.32,angle,t:2.5,id:this.id++})
+          this.orbs.push({x:e.x,z:e.z,y:e.y+1.32,angle,t:2.5,id:this.id++})
         }else{
           this.emit('slam',e)
-          if(hypot(p.x-e.tx,p.z-e.tz)<e.rad+.12&&p.y<(e.blast?4:e.boss?1.8:1.15))
+          if(visible(p,e)&&hypot(p.x-e.tx,p.z-e.tz)<e.rad+.12&&p.y<(e.blast?4:e.boss?1.8:1.15))
             this.hurt(e.boss?22:11,e.yaw)
         }
       }
@@ -358,8 +520,11 @@ export class Run {
     }
     for(const other of this.foes)if(other!==e&&other.hp)separate(e,other,e.r+other.r)
     if(!this.eclipse)for(const c of this.colliders)separate(e,c,e.r+c.r)
-    if(p.y<1.5)separate(e,p,e.r+.42)
-    constrain(e,17.4)
+    if(abs(p.y-e.y)<1.5)separate(e,p,e.r+.42)
+    if(this.patrol===watch){
+      e.x=max(-11.3,min(-4.7,e.x));e.z=max(42.7,min(50.3,e.z))
+    }else if(this.inStreet)streetWalls(e,0,e.r)
+    else constrain(e,17.4)
   }
   step(dt,input,yaw){
     if(this.paused)return
@@ -372,13 +537,14 @@ export class Run {
     p.mp=min(60,p.mp+dt*(this.gifts.has('flux')?6:3))
     if((this.chainTimer-=dt)<=0)this.chain=0
     this.move(dt,input,yaw)
-    if(this.phase!=='battle')return
+    if(this.phase!=='battle'&&!this.inStreet)return
     this.elapsed+=dt
     for(const e of this.foes)this.enemy(e,dt)
     this.foes=this.foes.filter(e=>e.hp||e.progress<1)
     for(const o of this.orbs){
       go(o,o.angle,9.3*dt);o.t-=dt
-      if(distance(p,o)<.88&&p.y<1.52){
+      if(this.inStreet&&ground(o.x,o.z)>=o.y){o.t=0;continue}
+      if(distance(p,o)<.88&&abs(p.y+.83-o.y)<1.03){
         o.t=0;this.hurt(13,o.angle);this.emit('pop',o)
       }
     }
@@ -395,7 +561,10 @@ export class Run {
     if(!this.live.length){
       this.orbs.length=this.pulses.length=0
       this.clearTime+=dt
-      if(this.clearTime>.88)this.complete()
+      if(this.clearTime>.72){
+        if(this.inStreet)this.clearStreet(true)
+        else this.complete()
+      }
     }
   }
 }

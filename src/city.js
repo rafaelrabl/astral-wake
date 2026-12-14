@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { blocks } from './district.js'
 
 const { sin, cos, PI, sqrt, abs } = Math
 const TAU = 2 * PI
@@ -161,6 +162,125 @@ function windowAtlas() {
   })
 }
 
+// Eight small dioramas seen behind the market's arched panes. Silhouettes,
+// hanging lamps and shelves all share a single warm backlit atlas.
+function displayAtlas() {
+  return canvasMap(1024, ctx=>{
+    let n=3307
+    const noise=()=>((n=Math.imul(n,16807)>>>0)/4294967296)
+    const rect=(x,y,w,h,fill)=>{
+      ctx.fillStyle=fill
+      ctx.fillRect(x,y,w,h)
+    }
+    function disk(x,y,r,fill) {
+      ctx.fillStyle=fill
+      ctx.beginPath()
+      ctx.arc(x,y,r,0,TAU)
+      ctx.fill()
+    }
+    function halo(x,y,r,power) {
+      const light=ctx.createRadialGradient(x,y,0,x,y,r)
+      light.addColorStop(0,'rgba(255,251,198,'+power+')')
+      light.addColorStop(1,'rgba(244,211,255,0)')
+      disk(x,y,r,light)
+    }
+    function watch(x,y,r) {
+      disk(x,y,r,'#4e4254')
+      disk(x,y,r*.89,'#ffecb7')
+      disk(x,y,r*.82,'#554969')
+      disk(x,y,r*.73,'#ffd899')
+      ctx.save()
+      ctx.translate(x,y)
+      for(let j=0;j<12;j++) {
+        ctx.rotate(TAU/12)
+        rect(-2,-r*.68,4,r*.13,'#5b4257')
+      }
+      ctx.rotate(noise()*PI)
+      rect(-2,-r*.58,4,r*.58,'#332840')
+      ctx.rotate(PI*.57)
+      rect(-2,-r*.36,4,r*.36,'#332840')
+      ctx.restore()
+    }
+    for(let i=0;i<8;i++){
+      ctx.save()
+      ctx.translate((i%4)*256, Math.floor(i/4)*512)
+      ctx.beginPath()
+      ctx.rect(0,0,256,512)
+      ctx.clip()
+      const light=ctx.createLinearGradient(0,0,0,512)
+      light.addColorStop(0,'#2c3754')
+      light.addColorStop(.31,'#dfd7af')
+      light.addColorStop(.76,'#b09a96')
+      light.addColorStop(1,'#291e41')
+      rect(0,0,256,512,light)
+      for(let x=0;x<256;x+=24) rect(x,0,2,512,'#131d3926')
+      for(let j=0;j<3;j++) {
+        const y=95+noise()*79,x=48+80*j
+        rect(x-2,0,4,y,'#2a2131')
+        disk(x,y,26,'#2e2743')
+        rect(x-28,y,56,6,'#a38872')
+        disk(x,y+9,13,'#fffbd8')
+        halo(x,y+16,77,.83)
+      }
+      for(let row=0;row<3;row++){
+        const y=268+row*85
+        rect(0,y,256,11,'#1c2036')
+        rect(0,y,256,2,'#d7c499')
+        if(i%4===0) {
+          // Clockmaker
+          for(let j=0;j<3;j++){
+            const r=19+noise()*21
+            watch(46+j*82,y-r,r)
+          }
+        } else if(i%4===1) {
+          // Library
+          for(let x=8;x<250;){
+            const w=8+noise()*18,h=38+noise()*34
+            const paint=['#d9b685','#9c5769','#476795','#354659','#638389'][Math.floor(noise()*5)]
+            rect(x,y-h,w,h,paint)
+            rect(x+2,y-h+5,w-4,2,'#ffdfa9')
+            rect(x+2,y-8,w-4,2,'#ebc48b')
+            x+=w+2
+          }
+        } else if(i%4===2) {
+          // An apothecary's glass vessels
+          for(let x=28;x<236;x+=41) {
+            const h=14+noise()*23
+            rect(x-5,y-h-25,10,22,'#1f2749')
+            rect(x-9,y-h-25,18,6,'#745953')
+            rect(x-15,y-h-10,30,h+10,'#1f2749')
+            rect(x-12,y-h+1,24,h-5,noise()<.5?'#8fdfdb':'#ed97cb')
+            rect(x-10,y-h-6,3,h,'#fff6db')
+          }
+        } else {
+          for(let x=37;x<=221;x+=59) {
+            const h=35+noise()*31
+            rect(x-18,y-h,36,h,'#223149')
+            rect(x-14,y-h+5,28,h-11,'#c7c0bf')
+            rect(x-4,y-h+6,8,h-12,'#383953')
+            disk(x,y-h/2,8,'#fef5b5')
+            halo(x,y-h/2,22,.58)
+          }
+        }
+        rect(0,y+11,256,7,'#100d292d')
+      }
+      for(let j=0;j<36;j++) {
+        const x=5+noise()*242,y=210+noise()*260
+        rect(x,y,1.3,12+noise()*46,'#d2daff24')
+      }
+      const gleam=ctx.createLinearGradient(-18,50,253,212)
+      gleam.addColorStop(0,'#20307760')
+      gleam.addColorStop(.43,'#ecfbff18')
+      gleam.addColorStop(.48,'#ecfbff56')
+      gleam.addColorStop(.62,'#7297ff40')
+      gleam.addColorStop(1,'#0e122077')
+      rect(0,0,256,512,gleam)
+      for(const x of [0,248]) rect(x,0,8,512,'#182443')
+      ctx.restore()
+    }
+  })
+}
+
 export function createCity(scene) {
   let seed = 591
   function rand(a=0, b=1) {
@@ -169,13 +289,24 @@ export function createCity(scene) {
   }
   const sample = arr => arr[Math.floor(rand(0,arr.length))]
 
-  const stone=new Batch(), luminous=new Batch(), lights=new Batch(), stain=new Batch(), panes=new Batch()
+  let stone=new Batch(), luminous=new Batch(), lights=new Batch(), stain=new Batch(), panes=new Batch()
+  const sections=[]
+  const displays=new Batch()
+  // Separate batches let the frustum cull whole streets behind the camera.
+  function sealSection() {
+    sections.push({stone,luminous,lights,stain,panes})
+    stone=new Batch()
+    luminous=new Batch()
+    lights=new Batch()
+    stain=new Batch()
+    panes=new Batch()
+  }
   const colliders=[]
   const ink=0x101426, jet=0x1a2237, slate=0x2b354c, iron=0x43506a, silver=0x8097b2
   const brass=0x927865, gold=0xc6aa76, lavender=0xb1aaff, scarlet=0xff375e
   const cyan=0x70ecff, mint=0x94ffe9, white=0xeaffff, ivory=0xffe6bc
   const lit=(hex,k=1.6)=>color(hex).clone().multiplyScalar(k)
-  const clock={value:0},dissolve={value:0}
+  const clock={value:0},dissolve={value:0},cutDepth={value:0}
   function shade(x,z,r,d=r,tint=0x081533,y=.018) {
     stain.face(V(x-r,y,z+d), V(x+r,y,z+d), V(x+r,y,z-d), V(x-r,y,z-d), tint)
   }
@@ -610,9 +741,16 @@ export function createCity(scene) {
     tower(radial(s*1.103,20.72),8.65,s>0?29.1:35.76,s>0?0xff416b:cyan,1)
     tower(radial(s*1.947,20.73),8.5,s>0?18.4:26.3,s>0?cyan:lavender,2)
     tower(radial(s*2.365,20.64),8.45,s>0?33.2:18.8,s>0?lavender:scarlet,1)
-    tower(radial(s*2.778,20.79),8.86,s>0?21.34:32.77,s>0?0x76bdff:cyan,s>0?2:0)
+    // Set the flanking houses back from the southern bridge.
+    const gate=radial(s*2.778,20.79)
+    const flank=(u,y,v)=>{
+      const point=gate(u,y,v)
+      point.x+=s*1.12
+      return point
+    }
+    tower(flank,8.52,s>0?21.34:32.77,s>0?0x76bdff:cyan,s>0?2:0)
     // The flyovers at ±X have no obstructions between the stepping stones.
-    for(const [x,z,w] of [[15.8,-28,7.8],[22,-33,8.5],[30,-28,10],[31,-16,8],[41,-9,10],[44,1,7],[37,12,10],[24.6,15,7],[21,29,12],[8,32,8.5]]) {
+    for(const [x,z,w] of [[15.8,-28,7.8],[22,-33,8.5],[30,-28,10],[31,-16,8],[41,-9,10],[44,1,7],[37,12,10],[24.6,15,7],[26,26,10],[28,38,8.5]]) {
       skyline(s*x,z,w,rand(13,42),s*Math.atan2(x,-z))
     }
   }
@@ -623,7 +761,7 @@ export function createCity(scene) {
     // causeway and the two side entrances free of curbs.
     for (let i=0;i<66;i++){
       const a=i/66*PI,b=(i+1)/66*PI
-      if(a<.29 || abs(a-PI/2)<.148) continue
+      if(a<.29 || abs(a-PI/2)<.148 || b>PI-.191) continue
       const q=(angle,y,r)=>V(side*sin(angle)*r,y,-cos(angle)*r)
       function slab(r0,r1,h,tint){
         stone.face(q(a,h,r0),q(b,h,r0),q(b,h,r1),q(a,h,r1),tint)
@@ -752,7 +890,394 @@ export function createCity(scene) {
     fence(1.272*s,1.424*s,20.43)
     fence(1.718*s,1.89*s,20.43)
   }
-  fence(2.94,TAU-2.94,20.52)
+  // The original gate opens onto a six-metre-wide iron bridge. Keep
+  // railings entirely outside the walkable strip.
+  for(const s of [-1,1]) {
+    const p=frame(s*3.21,0,25.25,s*PI*.5)
+    box(p,0,-.52,0,9.5,.57,.21,jet,iron)
+    for(const y of [.24,.76,.98]) {
+      box(p,0,y,0,9.5,.065,.114,slate,silver)
+      panel(p,0,y+.016,.061,9.5,.018,y===.76 ? cyan : brass)
+    }
+    for(let i=0;i<5;i++) {
+      const x=-4.75+2.375*i
+      box(p,x,0,0,.138,1.12,.158,slate,iron)
+      box(p,x,1.1,0,.17,.1,.17,brass,silver)
+      gem(p,x,1.26,0,.063,.149,lit(mint))
+      glow(p(x,1.26,.051),.52,cyan,.38)
+      if(i===4) continue
+      for(let j=0;j<4;j++) {
+        const u=x+(j+.5)*2.375/4
+        diamond(p,u,.51,.015,.296,.26,.048,iron)
+        diamond(p,u,.51,.021,.195,.171,.025,brass)
+      }
+    }
+  }
+
+  sealSection()
+
+  // Street elevations use the same footprints as the collision and
+  // rooftop system. Each local coordinate frame faces out of a storefront.
+  const shopColors=[cyan,0xff6694,0xab9aff,0xffb76b,mint,0x829aff,0xff6483,0x82ceff]
+  const ledge=0x75edcf, amber=0xffb33e
+  function shop(p,width,height,accent,style) {
+    const bays=Math.max(1,Math.round(width/2.39))
+    const spacing=width/bays
+    const cap=Math.min(1.02,height*.21)
+    const head=height-cap-.13
+    const spring=head-Math.min(.87,head*.27)
+    for(let i=0;i<bays;i++) {
+      const x=spacing*(i+.5)-width*.5
+      const r=spacing*.424,base=.18
+      const number=(style+i)%8
+      const u=(number%4)*.25,v=.5-Math.floor(number/4)*.5
+      const shade=sample([0xc3bbd5,0xaabbea,0xffe6bf,0x929ac5])
+      panel(p,x,.1,.011,spacing-.06,head-.03,ink,jet,stone)
+      if((i===0 && bays>2) || style%5===3){
+        glass(p,x,base,.022,r*2,spring-base,lit(accent,.56),lit(accent,.92),12+(i%4))
+        for(const s of [-1,1]) box(p,x+s*.103,.78,.067,.025,.5,.054,brass,gold)
+      } else {
+        displays.face(p(x-r,base,.022),p(x+r,base,.022),p(x+r,spring,.022),p(x-r,spring,.022),
+          shade,white,[u+.004,v+.012,u+.246,v+.49])
+      }
+      panel(p,x,base,.039,.043,spring-base,jet)
+      panel(p,x,spring*.8,.041,r*2,.044,ink)
+      panel(p,x,spring,.043,r*2,.064,brass)
+      const rise=head-spring
+      let last
+      for(let j=0;j<=12;j++){
+        const a=j*PI/12,q=p(x+r*cos(a),spring+rise*sin(a),.024)
+        if(last) {
+          luminous.face(p(x,spring,.024),last,q,null,lit(accent,.32),lit(accent,j%2 ? .089 : .14))
+          rodThin(last,q)
+        }
+        if(j%2===0) line(p,.052,.04,iron,[[x,spring],[x+r*cos(a),spring+rise*sin(a)]],stone)
+        last=q
+      }
+      for(const s of [-1,1]) {
+        const u=x+s*(r+.046)
+        panel(p,u,.15,.043,.082,spring-.15,iron,slate,stone)
+        panel(p,u+s*.04,.15,.045,.018,spring-.15,gold)
+      }
+      if(i%2===0) glow(p(x,spring*.82,.095),1.37,accent,.19)
+    }
+    function rodThin(a,b) {
+      luminous.face(a,b,b.clone().addScaledVector(up,.025),a.clone().addScaledVector(up,.025),lit(accent,.8))
+    }
+    box(p,0,.024,.044,width,.133,.107,jet,iron)
+    panel(p,0,.089,.101,width-.09,.02,gold)
+    box(p,0,head+.05,.067,width,.118,.185,slate,iron)
+    panel(p,0,head+.126,.168,width-.046,.036,lit(accent,.97))
+    panel(p,0,head+.19,.029,width-.06,cap-.15,ink)
+    const count=Math.max(2,Math.min(7,Math.floor(width*.84)))
+    const size=Math.min(.57,cap*.61,width*.68/count)
+    for(let j=0;j<count;j++){
+      glyph(p,(j-(count-1)*.5)*size*1.14,head+.16+cap*.46,.099,size,lit(accent,1.32),j+style)
+    }
+    for(const s of [-1,1]){
+      const x=s*width*.415,y=head+.16+cap*.46
+      diamond(p,x,y,.066,size*.52,size*.53,.04,lit(accent,.81),luminous)
+      star(p,x,y,.076,size*.3,ivory)
+    }
+  }
+
+  function upperWindows(p,width,base,top,accent,style) {
+    const floors=Math.floor((top-base)/2.51)
+    if(floors<=0) return
+    const cols=Math.max(1,Math.round(width/1.82))
+    const dx=width/cols,dy=(top-base)/floors
+    for(let i=0;i<cols;i++){
+      const x=(i-(cols-1)/2)*dx
+      const w=dx*(style%2 ? .62 : .77)
+      panel(p,x,base,.008,w+.094,top-base,ink,jet,stone)
+      for(let j=0;j<floors;j++) {
+        const y=base+.34+j*dy,h=dy*(style%3 ? .66 : .73)
+        const bright=rand()<.31
+        const hue=bright ? sample([white,0xdac6ff,0xa6c9ff,ivory,accent]) : sample([0x37436e,0x3e5164,0x41456f])
+        const k=bright?rand(.62,1.29):rand(.42,.91)
+        glass(p,x,y,.018,w,h,lit(hue,k),lit(hue,k*.76),(i*7+j*3+style)%12)
+        panel(p,x,y+h*.68,.023,w,.052,jet)
+        if(style%3 || bright) panel(p,x,y,.024,.045,h,ink)
+        if(j<3) panel(p,x,y-.08,.041,w+.106,.079,iron,slate,stone)
+      }
+    }
+    for(let i=0;i<=cols;i++){
+      const x=dx*(i-cols*.5)
+      panel(p,x,base,.031,.104,top-base,iron,slate,stone)
+      if(style%2===0) panel(p,x,base+.1,.036,.023,top-base-.26,0x4c6076)
+    }
+    for(let i=0;i<floors;i++){
+      const y=base+i*dy
+      panel(p,0,y,.041,width,.125,jet,iron,stone)
+      if(i%3===0) {
+        box(p,0,y-.18,.051,width,.167,.112,slate,iron)
+        panel(p,0,y-.061,.109,width,.026,i>0 ? 0x455b70 : silver)
+      }
+    }
+  }
+
+  function rise(p,width,h,accent,style,litFace) {
+    const shopH=Math.min(4.44,h-.28)
+    const bays=Math.max(1,Math.round(width/7.44))
+    const spacing=width/bays
+    for(let i=0;i<bays;i++) {
+      const x=(i-(bays-1)/2)*spacing, q=(u,y,v)=>p(x+u,y,v)
+      shop(q,spacing-.24,shopH,i%2 ? shopColors[(style+3)%8] : accent,style+i)
+    }
+    upperWindows(p,width-.55,shopH+.286,h-.36,accent,style)
+    for(const s of [-1,1]) {
+      const x=s*(width*.5-.135)
+      box(p,x,0,.048,.22,h-.08,.109,iron,slate)
+      panel(p,x,.34,.105,.065,h-.79,jet)
+      if(h>8) {
+        panel(p,x,.35,.11,.027,h-.9,style%2 ? 0x4b6986 : lit(accent,.34))
+        for(let i=1;i<h;i+=3.8) panel(p,x,i,.12,.17,.142,brass)
+      }
+    }
+    if(h<9) return
+    if(litFace){
+      const size=Math.min(1.05,width*.138,(h-5.8)/6.7)
+      const side=style%2 ? 1 : -1
+      sign(p,side*width*.305,5.08,.22,size,5,accent)
+      if(width>7 && style%3===1) sign(p,-width*.141,10.22,.224,.68,5,lavender,true)
+    }
+    for(let j=0;j<3;j++) {
+      panel(p,0,h-.375+j*.11,.084,width-.106,.081,j===2 ? silver : iron)
+    }
+  }
+
+  // An enamel transit platform is a short first jump. Deeply recessed
+  // grilles and a brass surround distinguish it from the taller shops.
+  function plinth(p,w,h) {
+    panel(p,0,.072,.016,w-.11,h-.23,ink,jet,stone)
+    for(let i=0;i<5;i++){
+      const y=(i+1)/6*(h-.3)
+      panel(p,0,y,.032,w-.4,.047,iron,slate,stone)
+    }
+    for(const s of [-1,1]) {
+      box(p,s*(w*.5-.12),0,.041,.14,h-.16,.091,iron,slate)
+      panel(p,s*w*.37,.12,.066,.059,h-.36,gold)
+    }
+    panel(p,0,.11,.06,1.28,h-.36,jet)
+    for(let k=0;k<2;k++){
+      const y=h*.46+k*.27
+      line(p,.077,.091,lit(amber,1.71),[[-.428,y-.22],[0,y+.019],[.428,y-.22]])
+    }
+    glow(p(0,h*.46,.088),.96,amber,.39)
+    for(let k=-1;k<=1;k++) glow(p(k*w*.354,h-.123,.12),.96,amber,.32)
+  }
+
+  function deck(p,w,d,h,step) {
+    // Layered metal inlays, flush with the landing. The mint lip follows
+    // all four edges exactly, including narrow corners of an awning.
+    const q=(x,z,y)=>p(x,h+y,z)
+    const cols=Math.ceil(w/1.45),rows=Math.ceil(d/1.33)
+    const dx=w/cols,dz=d/rows
+    for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) {
+      const x=i*dx-w*.5,z=j*dz-d*.5
+      stone.face(q(x,.016+z,.006),q(x,z+dz,.006),q(x+dx-.018,z+dz,.006),q(x+dx-.018,z+.016,.006),
+        sample([slate,0x303f54,0x364358]),0x374763)
+    }
+    for(const side of [-1,1]) {
+      panel(q,side*(w*.5-.14),-d*.5+.108,.013,.024,d-.216,brass)
+      panel(q,0,side*(d*.5-.14)-.012,.013,w-.216,.024,brass)
+      for(const dir of [-1,1]) {
+        const x=side*(w*.5-.33),z=dir*(d*.5-.33)
+        line(q,.015,.054,lit(step ? amber : ledge,step ? 1.57 : .67),[[x-side*.81,z],[x,z],[x,z-dir*.81]])
+      }
+    }
+    if(step) {
+      for(let j=0;j<2;j++) {
+        const y=j*.39
+        line(q,.018,.112,lit(amber,1.4),[[-.77,y+.13],[0,y-.229],[.77,y+.13]])
+      }
+    } else {
+      const r=Math.min(w,d)*.25
+      for(const sign of [-1,1]){
+        for(let i=0;i<3;i++) {
+          const u=sign*(r+.18+i*.102)
+          panel(q,u,-d*.5+.61,.014,.026,d-1.22,0x5c6980)
+        }
+      }
+      diamond(q,0,0,.013,r*.79,r,.047,brass,luminous)
+      diamond(q,0,0,.015,r*.66,r*.82,.027,0x50898e,luminous)
+      star(q,0,0,.016,r*.37,0x527b86)
+    }
+  }
+
+  function building(b,index) {
+    const {x,z,w,d,h,kind}=b, p=frame(x,0,z)
+    const low=kind==='step'||kind==='roof'
+    const accent=shopColors[(index*3+1)%8]
+    const returnWall=kind==='wall' && z<30
+    // Recess the displays behind the bridge ironwork. The sill and
+    // lintel still touch the exact collision boundary at x = ±3.1.
+    const inset=returnWall ? .33 : 0
+    box(p,Math.sign(x)*inset/2,0,0,w-inset,h,d,jet,low?0x1d2635:0x34435b)
+    if(returnWall) {
+      const u=-Math.sign(x)*(w-inset)*.5
+      box(p,u,0,0,inset,.146,d,jet,iron)
+      box(p,u,h-.24,0,inset,.24,d,iron,slate)
+    }
+    if(low) deck(p,w,d,h,kind==='step')
+    // Exposed elevations only. The perimeter blocks have a single face
+    // toward town, plus a short return inside the north gate.
+    for(const [side,length,depth] of [[0,w,d],[1,d,w],[2,w,d],[3,d,w]]) {
+      if(kind==='wall'){
+        const visible=x===0 ? side===2 : z<30 ? side===0 || side===(x>0?1:3) : side===(x>0?1:3)
+        if(!visible) continue
+      }
+      if(kind==='tower' && z>100 && side===0) continue
+      const a=side*PI*.5
+      const q=frame(x-sin(a)*(depth*.5-inset),0,z+cos(a)*depth*.5,a)
+      // The pavement's planar reflection needs a little occlusion at
+      // the foot of the wall to ground the shop in the wet street.
+      const segments=Math.ceil(length*.7)
+      for(let j=0;j<segments;j++){
+        const point=q(length*((j+.5)/segments-.5),0,0)
+        shade(point.x,point.z,side%2?1.03:1.75,side%2?1.75:1.03,0x080c1a)
+      }
+      const style=index+side
+      const faceToStreet=side===0 || side===(x>0?1:3)
+      if(kind==='step') plinth(q,length,h)
+      else rise(q,length,h,accent,style,faceToStreet)
+      if(low){
+        panel(q,0,h-.202,.112,length,.18,slate,iron,stone)
+        panel(q,0,h-.187,.119,length,.036,lit(amber,.98))
+        panel(q,0,h-.117,.12,length,.074,lit(kind==='step' ? amber : ledge,kind==='step' ? 1.68 : 1.02))
+      }
+    }
+  }
+  for(const [near,far] of [[20,53],[53,80],[80,118]]) {
+    blocks.forEach((b,i)=>{if(b.z>=near && b.z<far) building(b,i)})
+    sealSection()
+  }
+
+  // A pair of cantilevered marquees frames the station exit. Each is
+  // attached above the high-jump arc, keeping the route beneath it clear.
+  function bladeSign(s,z,h,accent) {
+    const p=frame(s*4.5,0,z)
+    const x=-s*.91
+    for(const y of [h+.14,h+4.32]) {
+      box(p,x*.6,y,-.14,1.42,.09,.19,iron,gold)
+      rod(p(0,y+.5,-.14),p(x,y,-.14),.036,iron)
+    }
+    sign(p,x,h,.016,.79,5,accent)
+    diamond(p,x,h+4.85,.024,.44,.55,.09,jet)
+    star(p,x,h+4.85,.049,.35,lit(accent))
+    for(const side of [-1,1]) {
+      const u=x+side*.65
+      box(p,u,h-.04,-.16,.057,4.52,.41,slate,brass)
+      for(let j=0;j<11;j++) gem(p,u,h+.13+j*.41,.05,.031,.053,ivory)
+    }
+  }
+  bladeSign(-1,95.46,4.16,0x78e9ff)
+  bladeSign(1,97.91,4.77,0xff88c2)
+
+  function haloSign(x,z,y,r,tint,clockFace=false) {
+    const p=frame(x,y,z,0,r)
+    box(p,0,-1.34,.075,2.52,2.68,.22,jet,slate)
+    panel(p,0,-1.19,.193,2.35,2.38,0x111f39,0x070b1a)
+    for(const s of [-1,1]){
+      panel(p,1.21*s,-1.29,.214,.025,2.56,brass)
+      for(let j=0;j<3;j++){
+        const w=2.49-.21*j
+        panel(p,0,(1.28+.048*j)*s,.228,w,.018,j===0 ? tint : silver)
+      }
+    }
+    if(clockFace) clockwork(p,0,0,.26,.99,tint)
+    else {
+      // A crescent, split rings, and pinpricks of light over the pharmacy.
+      arc(p,0,0,.26,.984,.984,.017,silver,true)
+      arc(p,0,0,.272,.891,.891,.026,tint,true)
+      const curve=(a,k)=>p(-.14+.58*cos(a),.04+.61*sin(a),.273+k*.002)
+      for(let j=0;j<32;j++) {
+        const a=j/32,b=(j+1)/32
+        const left=curve(1.09+4.1*a,0),right=curve(1.09+4.1*b,0)
+        const inner=(q,u)=>V(q.x+sin(PI*u)*.31*r,q.y,q.z)
+        luminous.face(left,right,inner(right,b),inner(left,a),lit(tint,1.35))
+      }
+      star(p,.357,.112,.29,.327,lit(white))
+      star(p,.58,-.34,.29,.074,ivory)
+      star(p,-.04,.74,.29,.072,ivory)
+      glow(p(.22,.078,.297),1.2*r,tint,.24)
+    }
+  }
+  haloSign(7.46,91,7.56,1.53,0x7ceeff)
+  haloSign(9.7,76,15.28,1.65,0xffce81,true)
+  const stationBay=frame(0,0,110,PI)
+  box(stationBay,0,4.47,.15,8.52,8.8,.29,jet,ink)
+  clockwork(stationBay,0,8.66,.35,3.55,ivory)
+  for(const s of [-1,1]){
+    for(let i=0;i<4;i++){
+      const x=s*(4.4+i*.29)
+      box(stationBay,x,3.96,.144,.186,11-i*1.14,.28,iron,slate)
+      panel(stationBay,x,4.1,.296,.038,10.66-i*1.14,i%2 ? gold : mint)
+    }
+  }
+
+  function hangingLamp(point,scale,warm) {
+    const p=frame(point.x,point.y,point.z,0,scale)
+    rod(p(0,0,0),p(0,-.31,0),.014,iron,.014,4)
+    stack(p,0,0,8,[[-.48,.29],[-.35,.17,jet,brass],[-.27,0,silver]])
+    stack(p,0,0,8,[[-1.11,.16],[-.92,.261,0xff793e,lit(warm)],[-.5,.226,lit(warm),warm]],luminous)
+    stack(p,0,0,8,[[-1.32,0],[-1.11,.197,jet,brass],[-1.025,.221,brass,slate]])
+    gem(p,0,-1.434,0,.041,.201,gold,stone)
+    glow(p(0,-.76,0),1.15*scale,warm,.59)
+  }
+  function cable(start,end,sag,count=0,warm=ivory) {
+    const loc=t=>{
+      const q=start.clone().lerp(end,t)
+      q.y-=4*t*(1-t)*sag
+      return q
+    }
+    for(let j=0;j<12;j++) rod(loc(j/12),loc((j+1)/12),.026,ink,.026,4)
+    for(let j=0;j<count;j++) hangingLamp(loc((j+.5)/count),rand(.62,.95),warm)
+  }
+  for(const [z,y] of [[34,7.2],[71,7.2],[75,8],[82.1,7.4],[85.8,6.6],[89.7,7.6],[97.1,8.2],[103,7.9]]) {
+    cable(V(z>95?14:13,y,z),V(18,y+.19,z+.76),.63,3,sample([ivory,0xff9967,0xffbcc2]))
+  }
+  // Old trolley wire overhead. The sightline along the main road stays
+  // open, with the longer strings of lamps tucked in the eastern alley.
+  for(const s of [-1,1]){
+    cable(V(-4.5,10.6+s*.14,98+s*.68),V(4.5,11.8,99+s*1.17),1.7)
+    cable(V(s*18,13.2,45),V(s*18,14.2,77),2.6)
+    for(const z of [49,63,79,98]) skyline(s*rand(28,36),z,rand(6.7,9.86),rand(34,53),s*PI*.5)
+  }
+  cable(V(-18,15,84),V(5,14.1,87),1.72)
+  cable(V(-18,16,85),V(5,14,86),2.05)
+
+  const street=(x,z,h)=>V(x,h,z)
+  for(const s of [-1,1]) {
+    // Brass inlays along the tram rails, interrupted at crossing points.
+    for(let i=0;i<47;i++) {
+      const z=30.25+i*1.67
+      panel(street,s*2.612,z,.012,.044,1.58,0x536279)
+      panel(street,s*2.742,z,.012,.028,1.56,0x364459)
+      if(i%3===0) {
+        panel(street,s*2.65,z,.014,.134,.093,0x698790)
+        panel(street,s*2.65,z+.114,.014,.134,.048,0x667885)
+      }
+      if(i%4===0) {
+        box(frame(s*17.46,0,z+.77),0,0,0,.97,.055,1.54,slate,iron)
+        panel(street,s*16.99,z+.09,.061,.042,1.39,brass)
+      }
+    }
+    for(const z of [36,53.8,67.1,79.7,93,100.9]) vent(s*3.23,z,s*PI*.5)
+    for(const z of [25.2,26.24,27.28]) {
+      panel(street,s*2.866,z,.013,.087,.89,0x75989e)
+      panel(street,s*2.798,z,.013,.024,.89,brass)
+    }
+    // A projecting cornice on either flank of the north gate.
+    const portal=frame(s*3.1,0,30)
+    for(let i=0;i<3;i++){
+      const u=s*(.096+i*.268)
+      box(portal,u,0,.066,.187,14.8-i*1.24,.11,iron,slate)
+      panel(portal,u,.3,.126,.041,14.16-i*1.24,i===0 ? mint : gold)
+      for(let y=1;y<11;y+=2) panel(portal,u,y,.138,.141,.15,brass)
+    }
+  }
+  sealSection()
 
   // Cut away walls when the orbit camera passes behind a facade. The
   // reflection camera still sees the entire street below the pavement.
@@ -763,8 +1288,16 @@ export function createCity(scene) {
     mat.onBeforeCompile=shader=>{
       shader.vertexShader='varying vec3 vStreet; varying float vHeight;\n'+shader.vertexShader
       shader.uniforms.uCityDissolve=dissolve
-      shader.fragmentShader='uniform float uCityDissolve; varying vec3 vStreet; varying float vHeight;\n'+shader.fragmentShader
-      shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+      shader.uniforms.uCutDepth=cutDepth
+      shader.fragmentShader='uniform float uCityDissolve,uCutDepth; varying vec3 vStreet; varying float vHeight;\n'+shader.fragmentShader
+      // Far down the avenue the city rolls below the horizon, keeping
+      // the moon visible above the roofs from the station steps.
+      shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float horizon=smoothstep(42.,80.,cameraPosition.z-position.z)
+          *smoothstep(27.,58.,cameraPosition.z);
+        transformed.y*=1.-horizon*.865;
+      `).replace('#include <project_vertex>',`
         #include <project_vertex>
         ${kind==='glow' ? 'mvPosition.xy+=uv; mvPosition.z+=.24; vMapUv=sign(uv)*.5+.5; gl_Position=projectionMatrix*mvPosition;' : ''}
         vStreet=mvPosition.xyz;
@@ -776,7 +1309,12 @@ export function createCity(scene) {
           float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
           if(threshold < uCityDissolve) discard;
         }
-        if (vStreet.z > -6.75 && cameraPosition.y > 0.) {
+        if (cameraPosition.y>0. && uCutDepth>0. && -vStreet.z<uCutDepth) {
+          float cover=smoothstep(.43,.64,length(vStreet.xy)/max(-vStreet.z,.1));
+          float dither=fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+          if (cover*smoothstep(.4,1.15,-vStreet.z)<=dither) discard;
+        }
+        if (vStreet.z > -6.75 && cameraPosition.y > 0. && cameraPosition.z<23.) {
           float depth=smoothstep(5.42,6.75,-vStreet.z);
           float angle=length(vStreet.xy)/max(-vStreet.z,.1);
           float side=smoothstep(.22,.53,angle)*smoothstep(.85,2.4,-vStreet.z);
@@ -789,19 +1327,28 @@ export function createCity(scene) {
     return mat
   }
   const halo=haloMap()
-  stone.build(scene,'City • architecture',cityMaterial('stone'))
   const glassMap=windowAtlas()
   glassMap.anisotropy=4
-  panes.build(scene,'City • glass',cityMaterial('glass',{map:glassMap}))
-  luminous.build(scene,'City • stained glass and neon',cityMaterial('neon'))
-  const shadows=stain.build(scene,'City • contact shadows',new THREE.MeshBasicMaterial({
+  const masonry=cityMaterial('stone'), neon=cityMaterial('neon')
+  const glassMat=cityMaterial('glass',{map:glassMap})
+  const shadows=new THREE.MeshBasicMaterial({
     map:halo,vertexColors:true,transparent:true,opacity:.9,depthWrite:false,side:THREE.FrontSide
-  }))
-  shadows.renderOrder=-2
-  const glows=lights.build(scene,'City • arc light',cityMaterial('glow',{
+  })
+  const arcs=cityMaterial('glow',{
     map:halo,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.FrontSide,fog:false
-  }))
-  glows.renderOrder=2
+  })
+  for(const b of sections) {
+    b.stone.build(scene,'City • architecture',masonry)
+    if(b.panes.indices.length) b.panes.build(scene,'City • glass',glassMat)
+    b.luminous.build(scene,'City • stained glass and neon',neon)
+    if(b.stain.indices.length) b.stain.build(scene,'City • contact shadows',shadows).renderOrder=-2
+    if(b.lights.indices.length) b.lights.build(scene,'City • arc light',arcs).renderOrder=2
+  }
+  if(displays.indices.length) {
+    const shops=displayAtlas()
+    shops.anisotropy=4
+    displays.build(scene,'City • night shops',cityMaterial('store',{map:shops}))
+  }
 
   // Soft curling steam trails rising from grates along the curbs.
   const mist=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({
@@ -834,10 +1381,11 @@ export function createCity(scene) {
   scene.add(mist)
   return {
     colliders,
-    update(dt,time,camera,amount=0) {
+    update(dt,time,camera,amount=0,clearance=0) {
+      cutDepth.value=clearance
       clock.value=time ?? clock.value+dt
       dissolve.value=amount
-      shadows.material.opacity=.9*(1-amount)
+      shadows.opacity=.9*(1-amount)
       mist.material.opacity=.125*(1-amount)
     }
   }

@@ -31,8 +31,10 @@ function travel(run, x, z, jump = false) {
   assert.fail('Failed to reach ' + [x,z])
 }
 
-test('all five shards are reachable with street collisions active and the rift unopened', () => {
-  const run = new Run(createColliders())
+const square={x:0,y:0,z:13}
+
+test('all five plaza shards are reachable with street collisions active and the rift unopened', () => {
+  const run = new Run(createColliders(),undefined,square)
   for(const [x,z] of [[-10.9,14.7],[-10,1],[-16.75,-6.1],[-14,0]]) travel(run,x,z)
   for(const s of [-1,1]) {
     travel(run,20*s,0)
@@ -47,7 +49,7 @@ test('all five shards are reachable with street collisions active and the rift u
 
 test('missing a platform returns the hero to the plaza', () => {
   let recovered = false
-  const run = new Run([], name => { if (name==='return') recovered = true })
+  const run = new Run([], name => { if (name==='return') recovered = true },square)
   travel(run,18,0)
   for(let i=0;i<100&&!recovered;i++) run.step(1/60,{mag:1,direction:-Math.PI/2,press:new Set()},0)
   assert.ok(recovered)

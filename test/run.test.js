@@ -14,7 +14,7 @@ function advance(run, frames, input = idle) {
 }
 function simulation() {
   const events = []
-  const run = new Run([], (name, value) => events.push({ name, value }))
+  const run = new Run([], (name, value) => events.push({ name, value }), {x:0,y:0,z:13})
   return { run, records: name => events.filter(e => e.name === name).map(e => e.value) }
 }
 

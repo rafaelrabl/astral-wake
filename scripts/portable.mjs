@@ -22,9 +22,14 @@ for(const dir of dirs){
   }
 }
 await encode('star.svg')
+// The portrait and favicon already go directly into the HTML. Keep them out of the
+// texture/audio lookup so the portable file doesn't carry a second copy.
+const runtimeFiles={...files}
+delete runtimeFiles['art/riven.webp']
+delete runtimeFiles['star.svg']
 const bundle=await build({
   configFile:false,base:'./',logLevel:'error',
-  define:{__GAME_FILES__:JSON.stringify(files),__HAS_SAMPLES__:JSON.stringify(!!files['audio/rain.mp3'])},
+  define:{__GAME_FILES__:JSON.stringify(runtimeFiles),__HAS_SAMPLES__:JSON.stringify(!!files['audio/rain.mp3'])},
   build:{write:false,target:'esnext',assetsInlineLimit:100000,rollupOptions:{output:{inlineDynamicImports:true}}}
 })
 const data=bundle.output

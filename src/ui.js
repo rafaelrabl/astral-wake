@@ -1,12 +1,44 @@
 import {Vector3} from 'three'
-import {upgrades} from './run.js'
-import {seal} from './world.js'
+import {blades,upgrades} from './run.js'
+import {shards} from './world.js'
 const $=s=>document.querySelector(s)
 const proj=new Vector3()
 const overlay=$('#overlay'),menu=$('#menu'),goal=$('#goal')
 const controls=[...document.querySelectorAll('#skills button')]
 const waypoint=$('#waypoint'),tags=$('#tags'),health=$('#health'),capacity=$('#capacity'),arc=$('#life-arc'),mp=$('#energy'),bar=$('.bar i')
 const boss=$('#boss'),bossBar=$('.bossbar i'),chain=$('#chain'),tip=$('#tip'),touchHelp=$('#touch-help')
+const bladeButton=$('#blade'),area=$('header h1'),shardCount=$('#shard-count'),cast=$('[data-action=cast]')
+const unlockedBy={ember:'Clear the first patrol',veil:'Find the rooftop cache'}
+const artwork={
+  tide:`<path fill="currentColor" d="M40 1 47 15 43 23 43 51H36V17Z M44 10 57 13 54 18 61 19 52 24 43 21Z"/>
+        <path fill="#fff" d="M40 3 40 47 36 42 36 17Z M45 13 54 14 46 17Z"/>
+        <path fill="currentColor" d="M40 45Q28 52 24 37Q16 57 37 59L40 55 43 59Q64 57 56 37Q52 52 40 45Z"/>
+        <path d="M30 50 Q20 68 39 70Q60 69 50 50" fill="none" stroke="#e9faff" stroke-width="2.8"/>
+        <path d="M40 45 45 51 40 57 35 51Z" fill="#115679" stroke="#fff" stroke-width="1.5"/>`,
+  ember:`<path fill="currentColor" d="M43 0 48 13 46 29 57 18 53 33 43 48 36 48 28 34 31 16 34 27Z"/>
+         <path fill="#fffde1" d="M43 3 41 22 38 39 36 31Z M46 32 53 27 44 43Z"/>
+         <path fill="currentColor" d="M40 43 51 49 63 35 60 49 45 59 40 55 35 59 20 49 17 35 29 49Z"/>
+         <path d="M33 53 27 63 40 73 53 63 47 53" fill="none" stroke="#ffe8be" stroke-width="2.8"/>
+         <path fill="#ffefc4" d="M40 39 46 51 40 56 34 51Z"/>`,
+  veil:`<path fill="currentColor" d="M38 5 37 18 31 27 37 35 39 48 30 39 23 26Z M42 5 43 18 49 27 43 35 41 48 50 39 57 26Z"/>
+        <path fill="#fff" d="M40 0 44 26 40 43 36 26Z"/>
+        <path d="M27 27 37 14 M53 27 43 14" stroke="#fff" stroke-width="2.2"/>
+        <path fill="currentColor" d="M39 47 18 36 24 47 17 46 30 56 40 52 50 56 63 46 56 47 62 36Z"/>
+        <path d="M31 53 35 65 40 71 45 65 49 53" fill="none" stroke="#f8eeff" stroke-width="3"/>
+        <path d="M40 40 47 51 40 56 33 51Z" fill="#411454" stroke="#fff" stroke-width="2"/>`,
+}
+function bladeIcon(id){
+  return `<svg viewBox="0 0 80 80" aria-hidden="true">
+    <path d="M4 23 21 5 M60 74 77 57 M9 33 30 9 M51 72 72 48" stroke="currentColor" opacity=".34" fill="none"/>
+    <g transform="rotate(42 40 40)">
+      <path d="M40 46V72" stroke="#d2def2" stroke-width="4"/>
+      <path d="M40 65 45 72 40 79 35 72Z" fill="currentColor"/>
+      ${artwork[id]}
+    </g>
+    <path d="M18 10 20 18 27 20 20 22 18 30 16 22 9 20 16 18Z" fill="#fff"/>
+  </svg>`
+}
+$('#shards .max').textContent='/ '+shards.length
 const set=(el,text)=>{if(el.textContent!==String(text))el.textContent=text}
 const timers={}
 function notify(id,text,duration){
@@ -30,7 +62,7 @@ function offset(el,x,y){
   el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)'
 }
 export function damageTag(camera,e,amount,heavy){
-  const v=project(camera,e.x,e.boss?2.45:1.55,e.z)
+  const v=project(camera,e.x,e.y+(e.boss?2.45:1.55),e.z)
   if(v.z>1)return
   const el=document.createElement('span')
   el.className='damage'+(heavy?' large':'')
@@ -47,7 +79,7 @@ export function makeTag(){
   tags.append(el,edge)
   return {
     update(camera,e,lock){
-      const v=project(camera,e.x,e.boss?3.9:e.imp?1.64:2.16,e.z)
+      const v=project(camera,e.x,e.y+(e.boss?3.9:e.imp?1.64:2.16),e.z)
       const off=v.z>1||Math.abs(v.x)>.95||Math.abs(v.y)>.94
       edge.hidden=!off||!e.hp
       el.hidden=off||!e.hp||e.boss&&!lock
@@ -65,12 +97,50 @@ export function makeTag(){
     remove(){el.remove();edge.remove()}
   }
 }
+function trackGoal(run,camera){
+  const {p}=run
+  // Enemy bars and the attack warnings already mark an active patrol.
+  const target=run.phase==='explore'&&!run.inStreet&&run.waypoint
+  waypoint.hidden=!target
+  if(waypoint.hidden)return
+  const d=Math.hypot(p.x-target.x,p.z-target.z)
+  const v=project(camera,target.x,target.y,target.z)
+  const behind=v.z>1
+  const x=(1+v.x)*innerWidth/2
+  const y=(1-v.y)*innerHeight/2
+  const side=behind||x<40||x>innerWidth-40
+  const left=behind?v.x>0:x<40
+  waypoint.classList.toggle('left',side&&left)
+  waypoint.classList.toggle('right',side&&!left)
+  waypoint.classList.toggle('cache',!!run.onCacheRoute)
+  const top=innerHeight<480?105:innerWidth<620?123:152
+  const bottom=innerHeight-(innerHeight<480?105:innerWidth<620?176:199)
+  waypoint.style.left=(side?(left?39:innerWidth-39):x)+'px'
+  waypoint.style.top=(side?innerHeight*.49:Math.max(top,Math.min(bottom,y)))+'px'
+  set(waypoint.lastElementChild,Math.round(d)+' m')
+}
+function updateBlade(p,unlocked){
+  if(bladeButton.dataset.id===p.blade&&bladeButton.dataset.count===String(unlocked.size))return
+  const blade=blades.find(b=>b.id===p.blade)||blades[0]
+  bladeButton.dataset.id=blade.id
+  bladeButton.dataset.count=unlocked.size
+  bladeButton.style.setProperty('--tint',blade.color)
+  bladeButton.querySelector('.blade-icon').innerHTML=bladeIcon(blade.id)
+  set(bladeButton.querySelector('.blade-name'),blade.name)
+  bladeButton.title=blade.name+' · '+blade.desc+' · Switch blade (R)'
+  bladeButton.setAttribute('aria-label',blade.name+' equipped. Switch blade')
+}
 export function drawHUD(run,camera,input){
   const p=run.p,explore=run.phase==='explore'
   const alive=run.live
-  set(goal,explore?'Approach the rift':run.phase==='free'?'Eclipse restored  ·  Find the star shards':'Wave '+run.wave+' / 3   ·   '+alive.length+' remaining')
-  if(run.phase==='free'&&run.taken.size===5)set(goal,'All star shards recovered')
-  set($('#shard-count'),run.taken.size)
+  set(area,run.area)
+  if(explore)set(goal,run.objective)
+  else if(run.phase==='free')set(goal,run.taken.size===shards.length?'All star shards recovered':'Rift sealed  ·  Find the star shards')
+  else if(run.wave)set(goal,'Wave '+run.wave+' / 3   ·   '+alive.length+' remaining')
+  set(shardCount,run.taken.size)
+  updateBlade(p,run.unlocked)
+  const castTitle='Starfall (K or right click) • '+run.cost+' MP'
+  if(cast.title!==castTitle)cast.title=castTitle
   set(health,p.hp);set(capacity,'/ '+p.max)
   arc.setAttribute('stroke-dasharray',83*p.hp/p.max+' 100')
   set(mp,Math.floor(p.mp));bar.style.transform='scaleX('+p.mp/60+')'
@@ -86,43 +156,88 @@ export function drawHUD(run,camera,input){
   }
   tip.hidden=input.touch
   touchHelp.hidden=!input.touch
-  const alpha=input.touched&&run.time>4||!explore?'0':'1'
+  const alpha=input.touched&&run.time>6||!explore||run.inStreet?'0':'1'
   tip.style.opacity=touchHelp.style.opacity=alpha
-  waypoint.hidden=!explore
-  if(explore){
-    const v=project(camera,seal.x,3.8,seal.z)
-    const off=v.z>1||Math.abs(v.x)>.93
-    const x=off? (v.x*(v.z>1?-1:1)>0?.96:.04):(1+v.x)*.5
-    waypoint.style.left=x*100+'%'
-    waypoint.style.top=(off?50:Math.min(85,Math.max(14,(1-v.y)*50)))+'%'
-    set(waypoint.lastElementChild,Math.round(Math.hypot(p.x-seal.x,p.z-seal.z))+' m')
-  }
+  trackGoal(run,camera)
+}
+function arsenal(run) {
+  const lock='<svg aria-hidden="true" viewBox="0 0 16 19"><path d="M4 8V5a4 4 0 1 1 8 0v3M2 8h12v9H2Z M8 11v3" stroke="currentColor" fill="none" stroke-width="1.7"/></svg>'
+  return blades.map(b=>{
+    const locked=!run.unlocked.has(b.id),equipped=b.id===run.p.blade
+    const action=locked?'disabled':'data-op="equip-'+b.id+'"'
+    const state=locked?lock+'Locked':equipped?'Equipped':'Equip'
+    return `<button class="weapon" ${action} aria-pressed="${equipped}" style="--tint:${b.color}" title="${b.desc}">
+      <span class="blade-icon">${bladeIcon(b.id)}</span>
+      <span class="weapon-title">${b.name}</span><span class="weapon-state">${state}</span>
+      <span class="weapon-desc">${locked?unlockedBy[b.id]:b.desc}</span>
+    </button>`
+  }).join('')
+}
+
+function pauseScreen(run){
+  const touch=matchMedia('(pointer:coarse)').matches
+  const triple=run.gifts.has('wings')
+  const rows=touch
+    ?[['Left','Drag to move'],['Right','Drag to look'],['Attack','Hold to chain'],['Jump',triple?'Tap three times':'Tap twice'],['Starfall',run.cost+' MP'],['Blade','Tap to switch']]
+    :[['WASD','Move'],['Drag','Rotate camera'],['J','Hold to chain'],['K','Starfall · '+run.cost+' MP'],['Shift','Dodge'],['Space',triple?'Triple jump':'Double jump'],['Q','Lock on / off'],['R','Switch blade']]
+  const powers=upgrades.filter(u=>run.gifts.has(u.id))
+  const perks=powers.length
+    ?powers.map(u=>`<span title="${u.desc}">${u.name}</span>`).join('')
+    :'<p>Clear patrols and waves to gain powers.</p>'
+  const district=run.p.z>19.5&&!run.wave
+  const route=district?'<button data-op="square">Skip to square</button>':'<button data-op="restart">Restart square</button>'
+  const advice=district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
+  return `<div class="pause-head">
+    ${$('.crest').outerHTML}
+    <div><div class="eyebrow">${run.area}</div><h2 id="menu-title">Paused</h2></div>
+    <div class="stats">
+      <span><b>${run.taken.size} / ${shards.length}</b> Star shards</span>
+      <span><b>${run.kills}</b> Defeated</span>
+      <span><b>${run.best}</b> Best chain</span>
+    </div>
+    <button class="primary" data-op="resume">Resume${touch?'':'<kbd>Esc</kbd>'}</button>
+  </div>
+  <div class="pause-main">
+    <section class="arsenal">
+      <h3>Arsenal <small>${run.unlocked.size} / ${blades.length}</small></h3>
+      ${arsenal(run)}
+    </section>
+    <section class="field-guide">
+      <h3>Controls</h3>
+      <div class="guide">${rows.map(([k,a])=>`<span><kbd>${k}</kbd>${a}</span>`).join('')}</div>
+      <h3>Powers</h3><div class="perks">${perks}</div>
+    </section>
+  </div>
+  <div class="pause-foot"><p>${advice}</p>${route}<button data-op="explore">New run</button></div>`
 }
 export function closeMenu(){overlay.hidden=true;menu.innerHTML=''}
 export function showMenu(type,run,click,sound){
+  menu.dataset.screen=type
   const actions=(a,b)=>'<div class="actions"><button class="primary" data-op="'+a[0]+'">'+a[1]+'</button><button data-op="'+b[0]+'">'+b[1]+'</button></div>'
-  const restart=['restart','New run']
+  const newRun=['explore','New run']
   const pills=run.gifts.size?'<p class="details">'+upgrades.filter(u=>run.gifts.has(u.id)).map(u=>u.name).join(' · ')+'</p>':''
-  const title=(k,t)=>'<div class="eyebrow">'+k+'</div><h2>'+t+'</h2>'
+  const title=(k,t)=>'<div class="eyebrow">'+k+'</div><h2 id="menu-title">'+t+'</h2>'
   if(type==='pause'){
-    const rows=[['WASD','Move'],['Drag','Rotate camera'],['J','Attack · hold to chain'],['K','Starfall · '+run.cost+' MP'],['Shift','Dodge'],['Space','Double jump'],['Q','Lock on / off'],['M','Sound on / off']]
-    menu.innerHTML=title('Astral Wake','Paused')+
-    '<p>Enter the rift and survive three waves.</p><div class="guide">'+rows.map(([k,a])=>'<span><kbd>'+k+'</kbd>'+a+'</span>').join('')+
-    '</div><p>Strike to refill MP. Dodge just before a hit to slow time.</p><p class="details">Each blue shard grants 5 max HP for this run.</p>'+pills+actions(['resume','Resume'],restart)
+    menu.innerHTML=pauseScreen(run)
   }else if(type==='choice'){
-    menu.innerHTML=title('Wave 0'+run.wave+' complete','Choose a power')+'<p>Recover 35 HP and all MP before the next wave.</p><div class="choices">'+run.options.map((o,i)=>{
+    const milestone=run.streetChoice?(run.p.y>6?'Sentries defeated':'Street cleared'):'Wave 0'+run.wave+' complete'
+    menu.innerHTML=title(milestone,'Choose a power')+'<p>Recover 35 HP and all MP.</p><div class="choices">'+run.options.map((o,i)=>{
       const icon=$('[data-action='+o.icon+'] svg').outerHTML
       return '<button data-op="'+i+'">'+icon+'<h3>'+o.name+'</h3><p>'+o.desc+'</p><kbd>'+(i+1)+'</kbd></button>'
     }).join('')+'</div>'
   }else{
     const win=type==='victory'
-    menu.innerHTML=title('Eclipse Square',win?'Rift sealed':'Fallen')+
-      '<p>'+run.kills+' defeated &nbsp; · &nbsp; '+run.best+' best chain &nbsp; · &nbsp; '+run.taken.size+'/5 shards</p>'+
+    const retry=['restart',run.wave?'Retry square':'Retry district']
+    menu.innerHTML=title(win?'Eclipse Square':run.area,win?'Rift sealed':'Fallen')+
+      '<p>'+run.kills+' defeated &nbsp; · &nbsp; '+run.best+' best chain &nbsp; · &nbsp; '+run.taken.size+'/'+shards.length+' shards</p>'+
       '<p class="details">Combat time &nbsp; '+Math.floor(run.elapsed/60)+':'+String(Math.floor(run.elapsed%60)).padStart(2,'0')+'</p>'+pills+
-      actions(win?['free','Explore the city']:['restart','Try again'],win?restart:['explore','Return to plaza'])
+      actions(win?['free','Explore the city']:retry,newRun)
   }
   overlay.hidden=false
-  for(const b of menu.querySelectorAll('button')){
+  overlay.scrollTop=0
+  menu.tabIndex=-1
+  menu.focus({preventScroll:true})
+  for(const b of menu.querySelectorAll('button[data-op]')){
     b.onclick=()=>click(b.dataset.op)
     b.onpointerenter=()=>sound.play('select')
   }

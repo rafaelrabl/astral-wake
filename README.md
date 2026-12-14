@@ -2,15 +2,27 @@
 
 **[Play Astral Wake in your browser](https://astral-wake.vercel.app/)**
 
-A short, playable Astra 6.3 showcase set in Eclipse Square. A golden moon hangs over a rain-soaked Art Deco district. Cross the plaza, collect five star shards and seal the rift.
+An Astra 6.3 action RPG showcase. Follow the tram lines through Starfall Arcade, race across the roofs of Crown Heights and seal the rift in Eclipse Square.
 
-![Eclipse Square in the running game](screenshots/eclipse-square.webp)
+![Starfall Arcade](screenshots/starfall-arcade.webp)
 
 ## Play
 
 Use a WebGL 2 browser. For offline play, [download the single-file build](https://github.com/rafaelrabl/astral-wake/raw/refs/heads/main/docs/index.html) and open it locally. The first key press or click starts the audio. The standalone build was tested offline in desktop Chrome.
 
-Approach the violet rift to start the encounter. Each wave introduces a different threat. Choose one of three random powers between waves. Your choices last until the run ends. You can keep exploring after victory.
+Follow the gold marker through the shopping district. Three patrols guard the main road. Slip into the side alleys to look for shards, or double jump onto the gold-edged canopy on the left. Take a running start and press jump again near the top of the first jump to clear each gap. The violet beacon on the west roofs marks a hidden blade and a sentry encounter.
+
+![The Crown Heights jump route](screenshots/crown-heights.webp)
+
+| Blade | How to get it | Effect |
+| --- | --- | --- |
+| Tideglass | Starting blade | Recover 6 MP per melee hit |
+| Solstice | Clear the first patrol in Starfall Arcade | Combo finishers add a solar burst for 30 extra damage |
+| Nightfall | Reach the violet beacon in Crown Heights | Slash 20% faster and deal 50% more damage in the air |
+
+The second and third patrols and the [rooftop sentries](screenshots/nightfall.webp) each offer a choice of powers. In the square, approach the violet rift to start the three waves and earn two more powers. A square retry retains the equipment, shards and powers you brought into the fight. A new run resets everything. Use **Skip to square** from the pause menu for a quick arena run.
+
+![Eclipse Square](screenshots/eclipse-square.webp)
 
 | Control | Action |
 | --- | --- |
@@ -22,13 +34,14 @@ Approach the violet rift to start the encounter. Each wave introduces a differen
 | Shift | Dodge in your movement direction |
 | Space | Jump. Press again in the air for a second jump |
 | Q | Toggle target lock |
+| R | Cycle unlocked blades, or choose one in the pause menu |
 | 1, 2, 3 | Choose a power |
 | Esc or P | Pause, see controls or start a new run |
 | M / F | Sound / fullscreen |
 
-On touchscreens, drag the left half to move and the right half to turn. Tap or hold the command buttons. Landscape gives the clearest view.
+On touchscreens, drag the left half to move and the right half to turn. Tap or hold the command buttons. Tap the blade name to switch. Landscape gives the clearest view.
 
-Every blue shard adds 5 max HP. Three are on the plaza and two are across the floating platforms on opposite sides. A missed jump returns you to the square. In battle, land sword strikes to replenish MP. Dodge as a warning ring fills to recover MP and briefly slow time. Aerial strikes deal extra damage.
+Each of the eleven blue shards adds 5 max HP. Six are in the district, three in the square, and two across the floating platforms on opposite sides. A missed jump returns you to the square. In battle, land sword strikes to replenish MP. Dodge as a warning ring fills to recover MP and briefly slow time. Aerial strikes deal extra damage.
 
 ![The final wave in Chrome](screenshots/vesper.webp)
 
@@ -47,6 +60,7 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `npm run public:offline` | Refresh the single-file public download in `docs/index.html` |
 | `npm run check` | Build and play a run in locally installed Chrome |
 | `node scripts/check.mjs --offline` | Exercise the standalone game with web requests blocked |
+| `node scripts/check.mjs --public-offline --roofs` | Climb the canopies, unlock Nightfall and defeat the rooftop sentries in Chrome |
 | `node scripts/check.mjs --live` | Test the Vercel production site |
 
 ### Deployment
@@ -59,7 +73,8 @@ The Chrome check drives gameplay with real inputs and captures screenshots in th
 
 - `src/run.js` contains the simulation, enemy behavior and upgrades.
 - `src/main.js` coordinates rendering, camera movement, sound and effects.
-- `src/hero.js` and `src/foes.js` build and animate the characters.
+- `src/district.js` defines streets, roof heights, obstacles and patrols. `src/chase.js` handles enemy navigation around shop corners.
+- `src/hero.js`, `src/hero-blades.js` and `src/foes.js` build and animate the characters.
 - `src/city.js`, `src/world.js`, `src/rain.js` and `src/eclipse.js` build the world and boss arena.
 - `src/input.js`, `src/ui.js` and `src/style.css` provide controls and the HUD.
 
