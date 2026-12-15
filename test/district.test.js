@@ -81,6 +81,11 @@ test('a full run through the streets can clear the square, then retry with distr
     const {x,z}=foe || seal
     const d=Math.hypot(p.x-x,p.z-z)
     const press=new Set()
+    if(run.counter)press.add('interact')
+    if(foe&&d<6&&run.charge>=100)press.add('burst')
+    if(run.pulses.some(o=>Math.abs(o.r-Math.hypot(p.x-o.x,p.z-o.z))<4)&&!p.airborne)press.add('jump')
+    if(run.live.some(e=>e.mode==='windup'&&e.progress>.9&&Math.hypot(p.x-e.tx,p.z-e.tz)<e.rad+.35)&&!p.dashCd)
+      press.add('dash')
     if(foe&&p.mp>=run.cost&&!p.attack&&!p.cast&&!p.castCd)press.add('cast')
     run.step(dt,{mag:foe?Number(d>1.8):Number(!run.inStreet),direction:Math.atan2(p.x-x,p.z-z),hold:!!foe&&d<5.5,press},0)
   }

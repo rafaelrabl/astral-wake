@@ -422,6 +422,7 @@ h2{font:600 clamp(28px,4vw,52px) Eiko,serif;letter-spacing:1px;margin:10px 0 16p
 .mix output{min-width:33px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
 .now-playing{font-size:12px;color:#b1c7d9;margin:-5px 0 12px;line-height:1.55}
 .now-playing a{color:#f3dbac;text-underline-offset:3px}
+#station-hint,#station-touch{grid-column:1/-1;color:var(--gold);font-size:.94em}
 .opening .jump-note{display:none!important}
 .opening #waypoint:not(.left):not(.right) span{display:none}
 .legend span:last-child:before{content:'◎';color:#ffe6b7}
@@ -455,6 +456,20 @@ header h1{font-size:26px;letter-spacing:-.3px}
 #hud #map{opacity:.9;width:clamp(90px,9vw,140px)}
 #hud #map:hover{opacity:1}
 #hud #boss{font-size:clamp(15px,1.55vw,24px);color:var(--paper)}
+#hud #boss.countering{color:#ffb5a7;text-shadow:0 1px 5px #140209,0 0 12px #fb224d}
+#hud #boss.exposed{color:#a1fff1;text-shadow:0 1px 5px #031423,0 0 12px #00a89a}
+#vitals[data-critical] #life-arc{stroke:#ff405c}
+#vitals[data-critical] .portrait svg circle:last-child{stroke:#ff6374;stroke-width:3}
+#vitals[data-critical] .portrait{filter:drop-shadow(0 0 8px #fb184fbf)}
+#vitals[data-critical] .numbers:first-child :is(b,#health){color:#ff938e;text-shadow:0 2px 3px #1f0009,0 0 7px #b00029}
+@media(prefers-reduced-motion:no-preference){
+  #vitals[data-critical] .portrait{animation:distress .94s ease-in-out infinite}
+  #vitals[data-critical="2"] .portrait{animation-duration:.644s}
+}
+@keyframes distress{
+  0%,35%,100%{filter:drop-shadow(0 0 5px #fb184f99)}
+  4%,27%{filter:drop-shadow(0 0 15px #ff1d40)}
+}
 #hud .bossbar{height:9px;border-radius:0;border-color:#fff2cfad}
 #hud .bossbar i{background:linear-gradient(90deg,#ee495b,#ffc187)}
 #hud #chain{font-family:Formula,sans-serif;font-style:normal;letter-spacing:2px}

@@ -24,6 +24,7 @@ async function decode(decoder,name){
 export function createAudio(){
   let ctx,master,music,impact,effects,score,ambience,timer,loadingBank
   let muted=false,realm=0,battle=false,boss=false,victory=false,eclipsed=false,disposed=false
+  let warning=0
   const last=new Map(),buffers=new Map()
   const mix={music:.86,effects:.88}
   try{
@@ -53,9 +54,16 @@ export function createAudio(){
     return loadingBank
   }
   const ready=decoder?Promise.allSettled([bank(),load('terminus')]):Promise.resolve()
+  function critical(value){
+    const next=muted||disposed||!mix.effects?0:value===2?2:value===1?1:0
+    if(next===warning)return
+    warning=next
+    ambience?.critical(next)
+  }
   function level(id,v){
     if(!(id in mix)||!Number.isFinite(v))return
     mix[id]=Math.max(0,Math.min(1,v))
+    if(!mix.effects)critical(0)
     try{localStorage.setItem('aw-'+id,String(mix[id]))}catch{}
     if(ctx)(id==='music'?music:effects).gain.setTargetAtTime(mix[id],ctx.currentTime,.028)
   }
@@ -73,6 +81,7 @@ export function createAudio(){
     if(disposed||ambience)return
     ambience=createSoundscape(ctx,effects,data)
     ambience.setRealm(realm)
+    ambience.critical(warning)
   }
   function sequence(){
     if(ctx.state!=='running')return
@@ -125,18 +134,20 @@ export function createAudio(){
     ambience?.play(name,now,pan,interval)
   }
   return {
-    unlock,play,level,mix,ready,
+    unlock,play,level,mix,ready,critical,
     prepareBattle(guardian=false){
       if(ctx&&!muted)load(musicFor(realm,true,guardian))
     },
     get song(){return score?.title||musicFor(realm,battle,boss,victory)},
     setRealm(id){
+      critical(0)
       realm=id
       battle=boss=victory=eclipsed=false
       ambience?.setRealm(realm)
       return soundtrack()
     },
     setBattle(active,guardian=false,won=false){
+      if(won)critical(0)
       if(!guardian||!boss)eclipsed=false
       battle=active;boss=guardian;victory=won
       return soundtrack()
@@ -148,8 +159,9 @@ export function createAudio(){
     },
     setMuted(value){
       muted=!!value
+      if(muted)critical(0)
       if(ctx)master.gain.setTargetAtTime(muted?0:.93,ctx.currentTime,.017)
     },
-    dispose(){disposed=true;clearInterval(timer);score?.dispose();buffers.clear();ctx?.close()}
+    dispose(){disposed=true;critical(0);clearInterval(timer);score?.dispose();buffers.clear();ctx?.close()}
   }
 }

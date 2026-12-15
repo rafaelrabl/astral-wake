@@ -7,6 +7,29 @@ const variants={hit:3,step:4,heavy:2,cast:2,land:2,kill:2}
 // exploration parts under the water and weather loops.
 const trim={arrival:.64,surf:.46,thunder:.78,spawn:.8,kill:.86,victory:.82,portal:.86}
 
+// Make a short, gapless loop from two different recorded impact transients.
+// The audio clock keeps both the pulse and the gap between beats steady
+// through hit-stop and slow frames. No oscillators or frame timers.
+function heartbeat(bank,ctx){
+  const rate=bank.sampleRate
+  const loop=ctx.createBuffer(bank.numberOfChannels,Math.round(rate*.94),rate)
+  for(let c=0;c<bank.numberOfChannels;c++){
+    const raw=bank.getChannelData(c),out=loop.getChannelData(c)
+    function beat(cue,at,duration,level){
+      const start=Math.round(cue[0]*rate),offset=Math.round(at*rate)
+      const n=Math.round(duration*rate)
+      for(let i=0;i<n;i++){
+        const attack=Math.min(1,i/(.012*rate))
+        const decay=Math.min(1,(n-i-1)/(.126*rate))
+        out[offset+i]=raw[start+i]*level*attack*decay*decay
+      }
+    }
+    beat(FOLEY.hit2,0,.187,.55)
+    beat(FOLEY.hit3,.226,.159,.3)
+  }
+  return loop
+}
+
 // The foley bank is one gapless MP3. All offsets are seconds in the decoded
 // recording. BufferSource.start() takes its duration before rate conversion.
 export function createSoundscape(ctx,destination,bank){
@@ -19,7 +42,40 @@ export function createSoundscape(ctx,destination,bank){
   rain.connect(weather).connect(destination)
   rain.start(ctx.currentTime,offset)
   let realm=0,accent,storm,foot=1
+  let pulse,voice,warning=0
   const count={}
+  function critical(level){
+    if(level===warning)return
+    warning=level
+    const now=ctx.currentTime
+    if(!level){
+      if(voice){
+        voice.gain.setTargetAtTime(0,now,.005)
+        voice.source.stop(now+.03)
+        voice=null
+      }
+      return
+    }
+    const speed=level===2?1.46:1,volume=level===2?1.12:1
+    if(!voice){
+      pulse??=heartbeat(bank,ctx)
+      const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain()
+      source.buffer=pulse
+      source.loop=true
+      filter.type='lowpass'
+      filter.frequency.value=265
+      filter.Q.value=-2
+      source.connect(filter).connect(gain).connect(destination)
+      voice={source,gain:gain.gain}
+      source.playbackRate.value=speed
+      gain.gain.value=volume
+      source.start(now)
+      return
+    }
+    // Keep the current beat intact when the player crosses a threshold.
+    voice.source.playbackRate.setTargetAtTime(speed,now,.06)
+    voice.gain.setTargetAtTime(volume,now,.04)
+  }
   function setRealm(id){
     realm=id
     const now=ctx.currentTime
@@ -59,5 +115,5 @@ export function createSoundscape(ctx,destination,bank){
       storm=now+18+Math.random()*27
     }
   }
-  return {play,tick,setRealm}
+  return {play,tick,setRealm,critical}
 }

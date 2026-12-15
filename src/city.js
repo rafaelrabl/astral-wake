@@ -1208,6 +1208,107 @@ export function createCity(scene) {
   const stationBay=frame(0,0,113,PI)
   box(stationBay,0,4.47,.15,8.52,8.8,.29,jet,ink)
   clockwork(stationBay,0,8.66,.35,3.55,ivory)
+
+  // Brass rail lettering and a head-on sleeper train. Bake even the
+  // small strokes into the neon batch to keep the sign crisp up close.
+  function stationSign(p){
+    box(p,0,3.91,.36,8.48,1,.43,ink,brass)
+    panel(p,0,3.97,.59,8.39,.88,0x0b2534,0x101728)
+    for(let i=0;i<3;i++){
+      box(p,0,4.88+i*.061,.37,8.58-i*.94,.06,.5-i*.036,jet,gold)
+      panel(p,0,4.89+i*.061,.63-i*.018,8.52-i*.94,.017,i?gold:ivory)
+    }
+    const letters={
+      S:[[[1,.88],[.84,1],[.18,1],[0,.88],[0,.66],[1,.34],[1,.12],[.82,0],[.16,0],[0,.12]]],
+      T:[[[0,1],[1,1]],[[.5,1],[.5,0]]],
+      A:[[[0,0],[.5,1],[1,0]],[[.22,.39],[.78,.39]]],
+      R:[[[0,0],[0,1],[.73,1],[1,.84],[1,.62],[.73,.46],[0,.46]],[[.47,.46],[1,0]]],
+      F:[[[0,0],[0,1],[1,1]],[[0,.54],[.74,.54]]],
+      L:[[[0,1],[0,0],[1,0]]], I:[[[.5,0],[.5,1]]],
+      O:[[[0,.16],[0,.84],[.28,1],[.72,1],[1,.84],[1,.16],[.72,0],[.28,0],[0,.16]]],
+      N:[[[0,0],[0,1],[1,0],[1,1]]]
+    }
+    const enamel=lit(0xffdf96,1.52)
+    for(const s of [-1,1]){
+      const word=s<0?'STARFALL':'STATION'
+      for(let j=0;j<word.length;j++){
+        const x=s*2.18+(j/(word.length-1)-.5)*2.59
+        for(const stroke of letters[word[j]]){
+          line(p,.612,.042,enamel,stroke.map(([u,v])=>[x+(u-.5)*.216,4.22+v*.39]))
+        }
+      }
+      star(p,s*3.86,4.415,.625,.135,lit(mint))
+      for(const y of [4.035,4.79])panel(p,s*2.35,y,.61,3.46,.022,gold)
+    }
+    const crest=(x,y,z)=>p(x,4.42+y,.62+z)
+    arc(crest,0,0,0,.555,.555,.084,jet,true)
+    arc(crest,0,0,.01,.534,.534,.024,enamel,true)
+    arc(crest,0,0,.01,.474,.474,.019,mint,true)
+    line(crest,.02,.036,mint,[[-.23,-.16],[-.23,.19],[-.14,.28],[.14,.28],[.23,.19],[.23,-.16],[-.23,-.16]])
+    panel(crest,0,.299,.02,.16,.045,enamel)
+    for(const s of [-1,1]){
+      panel(crest,s*.091,.02,.02,.153,.151,lit(mint))
+      gem(crest,s*.147,-.082,.04,.031,.034,enamel)
+      line(crest,.02,.04,enamel,[[s*.127,-.19],[s*.263,-.342]])
+    }
+    panel(crest,0,-.294,.02,.39,.032,enamel)
+  }
+  function stationDoors(p){
+    // Two full-height leaves meet at the central brass pull. The opening
+    // is 4.4 metres across, bookended by a pair of tall lanterns.
+    const teal=0x106175,honey=lit(0xffc66c,1.55)
+    box(p,0,0,.205,8.52,4.52,.092,ink,jet)
+    box(p,0,.02,.29,4.53,3.83,.07,0x071429,teal)
+    panel(p,0,.06,.357,.036,3.75,ivory,mint)
+    for(const s of [-1,1]){
+      const leaf=(x,y,z)=>p(x*s,y,z)
+      glass(leaf,1.12,.73,.339,1.95,2.95,lit(0xffde9d,1.24),lit(0x54f7ef,1.25),12)
+      line(leaf,.36,.069,gold,[[.119,.09],[.119,3.72],[2.12,3.72],[2.12,.09],[.119,.09]])
+      panel(leaf,1.12,.678,.365,2.03,.075,gold,ivory)
+      diamond(leaf,1.12,.387,.362,.806,.207,.026,gold,luminous)
+      star(leaf,1.12,.387,.369,.135,honey)
+      // The rays of a single sunrise continue through both glass leaves.
+      for(let i=0;i<3;i++){
+        line(leaf,.372,.042,jet,[[.135,2.14-i*.185],[1.32+i*.26,3.69]])
+        line(leaf,.375,.017,ivory,[[.155,2.11-i*.185],[1.34+i*.26,3.66]])
+      }
+      for(const y of [.91,1.83]){
+        box(leaf,.227,y,.402,.119,.078,.147,brass,ivory)
+      }
+      rod(leaf(.227,.87,.474),leaf(.227,1.94,.474),.039,lit(gold),.039,8,luminous)
+      glow(leaf(1.13,1.92,.403),2.59,mint,.19)
+
+      for(let i=0;i<4;i++){
+        const x=2.33+i*.213
+        box(leaf,x,0,.279,.184,3.95,.265-i*.043,ink,iron)
+        panel(leaf,x,.23,.42-i*.021,.035,3.66,i?gold:lit(mint))
+        box(leaf,x,0,.338,.202,.17+i*.143,.194,jet,brass)
+      }
+      box(leaf,3.55,.09,.282,1.02,3.91,.152,jet,teal)
+      diamond(leaf,3.55,2.13,.37,.467,1.59,.055,gold,luminous)
+      diamond(leaf,3.55,2.13,.376,.39,1.38,.021,mint,luminous)
+      stack(leaf,3.55,.503,8,[[1.17,0],[1.56,.227,gold],[1.61,.21,slate],
+        [2.64,.21,honey,lit(ivory,2.3)],[2.73,.242,gold],[3.06,0,jet,gold]],luminous)
+      for(const dx of [-.15,0,.15])panel(leaf,3.55+dx,1.57,.723,.026,1.13,brass)
+      glow(leaf(3.55,2.12,.74),1.72,0xffbb60,.58)
+      panel(leaf,4.18,.09,.315,.054,3.88,mint)
+      box(leaf,3.23,0,.282,2.04,.335,.326,jet,iron)
+
+      // The plaza tracks narrow into the doorway. Keep the apron behind
+      // the starting position so the original avenue stays unobstructed.
+      const inlay=(x,z,y)=>leaf(x,y,z)
+      line(inlay,.021,.049,brass,[[2.6,4.67],[2.6,3.41],[2.14,2.95],[2.14,.3]])
+      line(inlay,.022,.021,lit(mint,.77),[[2.43,4.01],[2.43,3.51],[1.97,3.05],[1.97,.3]])
+      for(const z of [.61,.91,1.21])panel(inlay,1.7,z,.022,.49,.048,gold)
+    }
+    const mat=(x,z,h)=>p(x,h,z)
+    diamond(mat,0,2.24,.023,1.68,1.49,.051,gold,luminous)
+    diamond(mat,0,2.24,.024,1.46,1.29,.024,teal,luminous)
+    star(mat,0,2.24,.025,.86,lit(mint,.87))
+    panel(p,0,3.773,.423,4.57,.074,ivory,gold)
+    stationSign(p)
+  }
+  stationDoors(stationBay)
   for(const s of [-1,1]){
     for(let i=0;i<4;i++){
       const x=s*(4.4+i*.29)
@@ -1297,14 +1398,23 @@ export function createCity(scene) {
         float horizon=smoothstep(42.,80.,cameraPosition.z-position.z)
           *smoothstep(27.,58.,cameraPosition.z);
         transformed.y*=1.-horizon*.865;
+        // Flatten the projecting relief into the existing wall as the
+        // camera backs against it. Preserve the full reflected silhouette.
+        float nearWall=cameraPosition.y>0. && position.z>112. && position.z<113.
+          ? smoothstep(111.2,112.16,cameraPosition.z) : 0.;
+        transformed.z=mix(position.z,113.,.84*nearWall);
       `).replace('#include <project_vertex>',`
         #include <project_vertex>
-        ${kind==='glow' ? 'mvPosition.xy+=uv; mvPosition.z+=.24; vMapUv=sign(uv)*.5+.5; gl_Position=projectionMatrix*mvPosition;' : ''}
+        ${kind==='glow' ? 'mvPosition.xy+=uv*(1.-nearWall); mvPosition.z+=.24*(1.-nearWall); vMapUv=sign(uv)*.5+.5; gl_Position=projectionMatrix*mvPosition;' : ''}
         vStreet=mvPosition.xyz;
         vHeight=position.y;
       `)
       shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
         #include <clipping_planes_fragment>
+        // Looking straight down the avenue from inside the rear wall,
+        // keep the entire street visible rather than only a central cutout.
+        if(cameraPosition.y>0. && cameraPosition.z>112.8 && viewMatrix[2].z>.72
+            && cameraPosition.z+dot(viewMatrix[2].xyz,vStreet)>112.04) discard;
         if (uCityDissolve>0.) {
           float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
           if(threshold < uCityDissolve) discard;

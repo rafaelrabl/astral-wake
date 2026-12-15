@@ -1,5 +1,5 @@
 // Campaign combat shares Run's hit rules, telegraphs and projectile simulation.
-// The street patrol and first encounter with Vesper keep their original AI.
+// The street patrol and first encounter with Vesper use separate move sets.
 const {sin,cos,hypot,atan2,PI,min,max}=Math
 const TAU=2*PI
 const bearing=(a,b)=>atan2(a.x-b.x,a.z-b.z)
@@ -53,6 +53,48 @@ function phase(e,mode,duration){
   e.progress=0
 }
 
+// A chain of six light hits (or three finishers) provokes a close-range
+// counter. Only start between moves, never cancel a telegraph or trial.
+export function pressure(run,e,heavy){
+  if(run.trial||e.riposte||run.time<e.riposteCooldownUntil)return
+  const chain=run.time<e.pressureUntil?e.pressure:0
+  e.pressure=chain+(heavy?2:1)
+  e.pressureUntil=run.time+2.3
+}
+
+export function riposteAI(run,e){
+  if(!e.riposte){
+    if(e.pressure<6||run.time>=e.pressureUntil||run.trial||e.quake)return false
+    if(e.mode!=='move'&&e.mode!=='idle'&&!(e.mode==='recover'&&e.progress>=.5))return false
+    if(distance(e,run.p)>5.4)return false
+    e.pressure=0
+    e.riposte=true
+    e.quake=e.ranged=e.blast=e.contact=false
+    e.vx=e.vz=0
+    e.tx=e.x;e.tz=e.z;e.rad=5.1
+    phase(e,'windup',run.eclipse?.58:.7)
+    run.emit('riposte',e)
+  }else if(e.mode==='windup'&&e.progress>=1){
+    phase(e,'strike',.42)
+    run.emit('strike',e)
+  }else if(e.mode==='strike'){
+    const p=run.p
+    if(!e.contact&&e.progress>=.35){
+      e.contact=true
+      run.emit('slam',e)
+      if(hypot(p.x-e.tx,p.z-e.tz)<e.rad+.12&&p.y-e.y<1.38)
+        run.hurt(32+run.realm*2,bearing(e,p))
+    }
+    if(e.progress>=1)phase(e,'recover',.92)
+  }else if(e.mode==='recover'&&e.progress>=1){
+    e.riposte=false
+    e.riposteCooldownUntil=run.time+2.2
+    e.cd=0
+    phase(e,'move',1)
+  }
+  return true
+}
+
 function travel(e,yaw,amount){
   e.x-=sin(yaw)*amount
   e.z-=cos(yaw)*amount
@@ -63,7 +105,7 @@ function travel(e,yaw,amount){
 function advance(e,player,dt){
   const yaw=bearing(e,player), d=distance(e,player)
   const caster=e.kind==='cantor'||e.kind==='manta'
-  const speed=e.boss?3.5:caster?2.45:e.kind==='guard'?2.78:4.15
+  const speed=e.boss?4.6:caster?3.1:e.kind==='guard'?3.45:5.1
   const stop=caster?9:e.boss?2.65:2.1
   const forward=d>stop?1:caster&&d<6.2?-.7:0
   const turnRate=e.kind==='guard'?2.9:9
@@ -145,7 +187,7 @@ function telegraph(run,e,action){
     e.turn*=-1
   }
   if(action==='pounce'||action==='rebound')e.armored=true
-  phase(e,'windup',windup*(e.boss&&run.eclipse?.84:1))
+  phase(e,'windup',windup*(e.boss&&run.eclipse?.8:.93))
 }
 
 function volley(run,e,count,spacing,yaw=e.yaw){
@@ -184,7 +226,8 @@ function contact(run,e){
   const p=run.p
   if(hypot(p.x-e.tx,p.z-e.tz)>e.rad+.1)return
   if(p.y-e.y>(e.blast?4:e.boss?1.83:1.28))return
-  const impact=e.boss?14+e.realm:e.action==='spring'?9:e.action==='rebound'?17:e.kind==='guard'?14:12
+  const impact=e.boss?22+2*e.realm:
+    (e.action==='spring'?10:e.action==='rebound'?21:e.kind==='guard'?17:14)+e.realm
   run.hurt(impact,e.yaw)
 }
 
@@ -237,7 +280,7 @@ export function eliteAI(run,e,dt){
   if(e.mode==='move'||e.mode==='idle'){
     const range=e.kind==='guard'?3.09:e.kind==='rammer'?10.5:e.kind==='hare'?8:15
     const ready=e.cd<=0&&distance(e,run.p)<=range
-    const busy=ready&&!e.boss&&run.foes.filter(o=>o.mode==='windup').length>=2
+    const busy=ready&&!e.boss&&run.attackSlotsFull
     if(ready&&!busy)telegraph(run,e,chooseAction(run,e))
     else advance(e,run.p,dt)
   }else if(e.mode==='windup'){
@@ -253,7 +296,7 @@ export function eliteAI(run,e,dt){
   }else if(e.mode==='strike')strike(run,e)
   else if(e.progress>=1){
     if(e.mode==='recover'){
-      e.cd=e.boss?(run.eclipse?.34:.59):e.kind==='manta'?2.42:e.kind==='cantor'?1.53:1.19
+      e.cd=e.boss?(run.eclipse?.18:.34):e.kind==='manta'?1.82:e.kind==='cantor'?1.02:.78
       e.turn*=-1
     }
     phase(e,'move',1)

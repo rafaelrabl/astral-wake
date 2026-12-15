@@ -44,7 +44,7 @@ test('a rammer lands on the original marker even when the player moves',()=>{
     until(()=>foe.mode==='recover')
     assert.ok(Math.abs(foe.z-landing)<1.6)
     assert.equal(foe.armored,false)
-    assert.equal(run.p.hp,run.p.max-(evade?0:12))
+    assert.equal(run.p.hp,run.p.max-(evade?0:15))
   }
 })
 

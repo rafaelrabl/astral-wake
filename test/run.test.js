@@ -80,16 +80,23 @@ test('dodging avoids damage, restores MP once on a perfect dodge, and respects c
 
 // Use the same movement, held attacks and cast presses as a browser player.
 // No direct changes to health, position, wave state or enemy behavior.
-function play(run) {
+function play(run, defend=true) {
   const { p } = run
   const enemy = run.nearest()
   const input = walkTo(p, enemy || seal)
   if (enemy) {
     const range = Math.hypot(p.x - enemy.x, p.z - enemy.z)
+    input.press = new Set()
     input.mag = range > 1.8 ? 1 : 0
     input.hold = range < 5.5
     if (p.mp >= run.cost && !p.cast && !p.attack && !p.castCd) {
-      input.press = new Set(['cast'])
+      input.press.add('cast')
+    }
+    if(defend){
+      if(run.counter)input.press.add('interact')
+      if(run.pulses.some(o=>Math.abs(o.r-Math.hypot(p.x-o.x,p.z-o.z))<4)&&!p.airborne)input.press.add('jump')
+      if(run.live.some(e=>e.mode==='windup'&&e.progress>.9&&Math.hypot(p.x-e.tx,p.z-e.tz)<e.rad+.35)&&!p.dashCd)
+        input.press.add('dash')
     }
   }
   return input
@@ -153,4 +160,15 @@ test('unanswered enemy attacks lead to a single defeat and stop gameplay', () =>
   assert.equal(run.time, end)
   assert.equal(records('defeat').length, 1)
   assert.equal(records('swing').length, 0)
+})
+
+test('holding attack and casting without defensive inputs is no longer enough to beat the square',t=>{
+  t.mock.method(Math,'random',()=>0)
+  const {run}=simulation()
+  for(let i=0;i<60*90&&!['victory','defeat'].includes(run.phase);i++){
+    if(run.phase==='choice')run.choose(0)
+    const input=play(run,false)
+    run.step(dt,input,input.direction)
+  }
+  assert.equal(run.phase,'defeat')
 })

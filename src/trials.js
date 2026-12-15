@@ -30,6 +30,8 @@ function resolve(run,success){
   run.orbs.length=0
   run.pulses.length=0
   Object.assign(boss,{mode:'recover',progress:0,duration:2.2,quake:false})
+  // Completing a trial earns the entire stagger, even under a long combo.
+  boss.riposteCooldownUntil=run.time+boss.duration
   run.emit('resonance',{x:boss.x,y:boss.y+1.55,z:boss.z})
   run.damage(boss,boss.max*.08,10,true)
   run.emit('trial','Guardian staggered · +25 HP · Burst ready')

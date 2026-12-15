@@ -25,6 +25,7 @@ export function simulate({hero='riven',seed=7,pace=1,full=true,carry=false}={}){
         if(r.phase==='defeat'){
           if(++retries>6)break
           r=new Campaign(id,emit,{...save,hp:save.max,charge:100})
+          r.secondChance=true
         }
         if(r.phase==='choice'){
           const prefs=['edge','guard','drain','harvest','nova','echo','storm','comet','prism','lull','well']

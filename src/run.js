@@ -1,6 +1,6 @@
 import {startTrial} from './trials.js'
 import {shards, seal, ground, approachAngle} from './world.js'
-import {eliteAI,incoming,tuneEnemy} from './elite.js'
+import {eliteAI,incoming,tuneEnemy,pressure,riposteAI} from './elite.js'
 import {chaseTarget} from './chase.js'
 import {cache, entrance, patrols, streetWalls, obstruction, watch} from './district.js'
 
@@ -14,6 +14,10 @@ function visible(a,b){
   return obstruction({x:a.x,y:(a.y||0)+1,z:a.z},{x:b.x,y:(b.y||0)+1,z:b.z})===1
 }
 const {cos,sin,hypot,atan2,min,max,abs}=Math
+export function criticalLevel(p){
+  if(p.dead||p.hp<=0||p.hp>p.max/4)return 0
+  return p.hp<=p.max/8?2:1
+}
 const attacks=[0,.345,.33,.41,.58]
 export const upgrades=[
   {id:'edge',name:'Razor Moon',desc:'Deal 35% more damage with every sword strike.',icon:'attack'},
@@ -123,6 +127,9 @@ export class Run {
   }
   get cost(){return (this.gifts.has('flux')?10:20)-(this.gear.has('ink')?4:0)}
   get live(){return this.foes.filter(e=>e.hp>0)}
+  get attackSlotsFull(){
+    return this.foes.filter(e=>e.mode==='windup').length>=(this.realm>=3?3:2)
+  }
   get paused(){return ['choice','victory','defeat'].includes(this.phase)}
   nearest(range=Infinity,yaw=this.p.yaw){
     let best=null,score=Infinity
@@ -140,6 +147,7 @@ export class Run {
     const hp=boss?780:imp?76:86
     const e={id:this.id++,kind,x,z,y:this.encounter?.y??this.patrol?.y??0,hp,max:hp,boss,imp,yaw:0,speed:0,hit:0,
       vx:0,vz:0,cd:.22+this.id%4*.21,turn:this.id%2?1:-1,step:0,r:boss?1.02:imp?.5:.58}
+    if(boss)Object.assign(e,{pressure:0,pressureUntil:0,riposte:false,riposteCooldownUntil:0})
     if(this.realm)tuneEnemy(e,this.realm)
     if(!this.inStreet)constrain(e,14.7,this.encounter)
     else streetWalls(e,e.y,e.r)
@@ -260,6 +268,7 @@ export class Run {
   damage(e,amount,force,magic=false){
     if(!e.hp || e.mode==='spawn'&&e.progress<.31)return
     if(e.boss && e.shield>0)return
+    if(e.boss&&e.riposte&&e.contact)amount*=1.35
     if(this.gear.has('dawnstar')&&this.p.hp===this.p.max)amount*=1.2
     if(e.realm){
       if(this.gifts.has('dawn')&&e.hp>e.max*.8)amount*=1.5
@@ -272,6 +281,7 @@ export class Run {
     e.hp=max(0,e.hp-amount);e.hit=1
     if(e.boss && !this.eclipse && e.hp<=e.max*.5){
       this.eclipse=true
+      e.pressure=0;e.riposte=false
       e.shield=1.05
       e.hp=e.max*.5
       mode(e,'windup',1.45)
@@ -279,14 +289,15 @@ export class Run {
       e.tx=e.x;e.tz=e.z;e.rad=2.1
       if(this.realm)startTrial(this)
       this.emit('eclipse',e)
-    }
+    }else if(e.boss&&e.hp)pressure(this,e,force>6||magic)
     this.hits++;this.chain++;this.chainTimer=2.3
     this.best=max(this.chain,this.best)
     if(this.hits%4===0&&this.gifts.has('drain'))this.p.hp=min(this.p.max,this.p.hp+6)
     if(!magic)this.p.mp=min(60,this.p.mp+(this.p.blade==='tide'?6:3))
     const a=bearing(this.p,e)
-    e.vx=-sin(a)*force*(e.boss?.1:1)
-    e.vz=-cos(a)*force*(e.boss?.1:1)
+    const knockback=force*(e.riposte?0:e.boss?.1:1)
+    e.vx=-sin(a)*knockback
+    e.vz=-cos(a)*knockback
     this.emit('impact',{e,amount,heavy:force>6,magic})
     if(!e.hp){
       mode(e,'dead',.4)
@@ -551,7 +562,7 @@ export class Run {
     const d=distance(p,e),a=bearing(e,p)
     e.speed=0
     if(!e.hp)return
-    if(!eliteAI(this,e,dt))this.standardEnemy(e,dt,p,d,a)
+    if(!(e.boss&&riposteAI(this,e))&&!eliteAI(this,e,dt))this.standardEnemy(e,dt,p,d,a)
     for(const other of this.foes)if(other!==e&&other.hp)separate(e,other,e.r+other.r)
     if(!this.eclipse)for(const c of this.colliders)separate(e,c,e.r+c.r)
     if(abs(p.y-e.y)<1.5)separate(e,p,e.r+.42)
@@ -566,8 +577,7 @@ export class Run {
       const reach=e.boss?3.6:e.imp?2.05:12
       e.yaw=approachAngle(e.yaw,a,dt*9)
       const rush=e.boss&&this.eclipse
-      const occupied=this.foes.filter(v=>v!==e&&v.mode==='windup').length>=2
-      if(e.cd<=0&&((d<reach&&!occupied&&visible(e,p))||e.boss)){
+      if(e.cd<=0&&(e.boss||(d<reach&&!this.attackSlotsFull&&visible(e,p)))){
         e.step++
         e.blast=e.boss && (d>5||e.step%3===0)
         e.ranged=!melee||e.blast
@@ -580,9 +590,9 @@ export class Run {
           e.tx=e.x;e.tz=e.z;e.rad=2.1;e.quake=true;e.ranged=e.blast=false
           this.emit('warning',e)
         }
-        mode(e,'windup',e.boss?(rush?.7:1.02):e.imp?.65:.89)
+        mode(e,'windup',e.boss?(rush?.63:.87):e.imp?.57:.8)
       }else{
-        const speed=e.boss?(rush?4.5:3.05):e.imp?3.52:2.54
+        const speed=e.boss?(rush?5.8:4.15):e.imp?4.55:3.4
         const target=this.inStreet&&!e.y?chaseTarget(e,p):p
         if(target!==p){
           const heading=bearing(e,target)
@@ -598,6 +608,10 @@ export class Run {
         e.mode='move'
       }
     }else if(e.mode==='windup'){
+      // Track an early sidestep, then commit to the visible marker.
+      if(e.ranged&&e.duration*(1-e.progress)>.46&&visible(e,p)){
+        e.yaw=a;e.tx=p.x;e.tz=p.z
+      }
       if(e.progress>=1){
         mode(e,'strike',e.boss?.56:.35);e.contact=false
         this.emit('strike',e)
@@ -612,16 +626,18 @@ export class Run {
           this.emit('quake',e)
         }else if(e.ranged&&!e.boss){
           const angle=atan2(e.x-e.tx,e.z-e.tz)
-          this.orbs.push({x:e.x,z:e.z,y:e.y+1.32,angle,t:2.5,id:this.id++})
+          const spread=e.step%2===0||this.realm>=3
+          for(const offset of spread?[-.24,0,.24]:[0])
+            this.orbs.push({x:e.x,z:e.z,y:e.y+1.32,angle:angle+offset,t:2.5,id:this.id++})
         }else{
           this.emit('slam',e)
           if(visible(p,e)&&hypot(p.x-e.tx,p.z-e.tz)<e.rad+.12&&p.y-e.y<(e.blast?4:e.boss?1.8:1.15))
-            this.hurt(e.boss?22:11,e.yaw)
+            this.hurt(e.boss?29:this.patrol===patrols[0]?12:15+this.realm,e.yaw)
         }
       }
       if(e.progress>=1)mode(e,'recover',e.boss?.63:.54)
     }else if(e.progress>=1){
-      if(e.mode==='recover')e.cd=e.boss?.59:e.imp?.95:1.52
+      if(e.mode==='recover')e.cd=e.boss?.33:e.imp?.6:1
       mode(e,'move',1)
     }
   }
@@ -641,10 +657,10 @@ export class Run {
     for(const e of this.foes)this.enemy(e,dt)
     this.foes=this.foes.filter(e=>e.hp||e.progress<1)
     for(const o of this.orbs){
-      go(o,o.angle,(o.speed??9.3)*dt);o.t-=dt
+      go(o,o.angle,(o.speed??(11.25+this.realm*.38))*dt);o.t-=dt
       if(this.inStreet&&ground(o.x,o.z)>=o.y){o.t=0;continue}
       if(distance(p,o)<.88&&abs(p.y+.83-o.y)<1.03){
-        o.t=0;this.hurt(13,o.angle);this.emit('pop',o)
+        o.t=0;this.hurt(16+this.realm,o.angle);this.emit('pop',o)
       }
     }
     this.orbs=this.orbs.filter(o=>o.t>0)
@@ -652,7 +668,7 @@ export class Run {
       wave.r+=13*dt
       if(!wave.hit&&abs(distance(p,wave)-wave.r)<.58){
         wave.hit=true
-        if(p.y-wave.y<.85)this.hurt(18,bearing(wave,p))
+        if(p.y-wave.y<.85)this.hurt(25+this.realm,bearing(wave,p))
       }
     }
     this.pulses=this.pulses.filter(w=>w.r<30)

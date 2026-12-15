@@ -1,4 +1,5 @@
 import {cast,roman,ending} from './line.js'
+import {stationOpen} from './gates.js'
 import {journal} from './progress.js'
 
 const {min,max,PI}=Math
@@ -69,6 +70,7 @@ export function railMenu(type,run){
     const hero=cast.find(c=>c.id===run.hero)
     const message=n?(journal.tickets.includes(n)?map.memory:map.clue):
       run.exit?'Walk through the gate in Eclipse Square to board the train.':
+      !run.gates.length&&stationOpen(journal)?'To continue your journey, walk through the clock tower doors behind the starting point. Take the right portal inside the station.':
       !run.gates.length?'Follow the tracks to Eclipse Square. Defeat Vesper to board the last train.':
       'At Starfall Station, take the right portal to continue your journey or the left one for a quick battle. Head straight ahead to replay the prologue.'
     const done=run.phase==='free'

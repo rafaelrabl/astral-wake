@@ -4,7 +4,14 @@ import {Campaign,loadout} from './campaign.js'
 const {PI,sin,cos}=Math
 const colors=[0xffbd5e,0x52dfff,0xff76bd,0xffb13e,0xabbaff,0xff592e]
 export const stationOpen=record=>!!(record.save||record.cleared||record.routes?.[1])
-export const atStation=run=>!run.realm&&run.p.z>95&&!run.inStreet&&!!run.gates?.length
+export const atStation=run=>!!run.station&&!run.realm&&run.p.z>95&&!run.inStreet&&run.phase==='explore'
+// Saving unlocks the building, never the portals in the opening view.
+// Cross the doors beneath the clock or take a gold return gate to see them.
+export const stationEntrance={id:0,title:'Starfall Station',hue:colors[0]}
+export function atEntrance(run){
+  const p=run.p
+  return !run.realm&&!atStation(run)&&canTravel(run)&&p.z>=111.5&&Math.abs(p.x)<2.2&&p.y<3
+}
 const door=(id,x,z,yaw,tag,title,hue,base=0)=>({id,x,z,yaw,tag,title,hue,base,y:base+3})
 const home=(x,z,a,base)=>door(0,x,z,a,'Return','Starfall Station',colors[0],base)
 const story=(id,x,z,yaw,tag,base)=>door(id,x,z,yaw,tag+'  ·  '+roman[id],chapters[id].name,colors[id],base)
@@ -24,13 +31,9 @@ export function cityGates(record){
 
 export function gatesFor(run,record){
   if(!run.realm){
-    if(run.prologue&&run.phase!=='free')return []
-    const gates=cityGates(record)
-    if(run.phase==='free'){
-      const id=destination(record)
-      gates.unshift(story(id,0,-12,0,record.save?.arriving?'Next world':record.save?'Continue':'Main story'))
-    }
-    return gates
+    if(run.phase!=='free')return run.station?cityGates(record):[]
+    const id=destination(record)
+    return [story(id,0,-12,0,record.save?.arriving?'Next world':record.save?'Continue':'Main story')]
   }
   // The gold doors sit diagonally off the tracks, clear of the main routes,
   // springs and hidden staircase. Every cleared station gains a way home.

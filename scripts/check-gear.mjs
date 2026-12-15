@@ -32,10 +32,10 @@ try{
     await page.addInitScript(([key,save])=>{
       if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({save}))
     },[slot,new Campaign(1).save()])
-    const ready=async()=>{
-      await page.goto(url)
+    const arcade=async()=>{
       await page.waitForSelector('#load',{state:'hidden'})
-      await page.waitForSelector('.destination[data-to="1"]')
+      assert.equal(await page.textContent('header h1'),'Starfall Arcade')
+      assert.equal(await page.locator('#portals .destination').count(),0)
     }
     const walk=async(keys,arrival)=>{
       for(const key of keys)await page.keyboard.down(key)
@@ -63,7 +63,12 @@ try{
       assert.deepEqual(bag.opened,['echoing'])
       assert.deepEqual(bag.skills,active?['echoing']:[])
     }
-    await ready()
+    await page.goto(url)
+    await arcade()
+    await walk('s',()=>page.locator('#crossing').filter({hasText:'Starfall Station'}).waitFor({state:'visible'}))
+    await page.waitForSelector('#crossing',{state:'hidden'})
+    assert.equal(await page.textContent('header h1'),'Starfall Station')
+    await page.waitForSelector('.destination[data-to="1"]')
     await walk('wd',()=>page.waitForFunction(()=>document.querySelector('header h1').textContent==='The Drowned Line'))
     await page.waitForSelector('#crossing',{state:'hidden'})
     await walk('w',()=>page.waitForSelector('#interact:visible'))
@@ -82,13 +87,13 @@ try{
     await choose(skill)
     await equipped(false)
     await page.reload()
-    await page.waitForSelector('#load',{state:'hidden'})
+    await arcade()
     await open()
     await equipped(false)
     await choose(skill)
     await equipped(true)
     await page.reload()
-    await page.waitForSelector('#load',{state:'hidden'})
+    await arcade()
     await open()
     await equipped(true)
     // FontFaceSet.check alone also returns true for unknown families.

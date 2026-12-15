@@ -159,6 +159,19 @@ try{
     if(!firstRun)await page.evaluate(([key,save])=>localStorage.setItem(key,JSON.stringify({save})),[slot,new Campaign(1).save()])
     await page.reload()
     await page.waitForSelector('#load',{state:'hidden'})
+    assert.equal(await page.textContent('header h1'),'Starfall Arcade')
+    assert.equal(await page.locator('#portals .destination').count(),0)
+    if(!firstRun){
+      await page.keyboard.down('s')
+      try{
+        await page.locator('#crossing').filter({hasText:'Starfall Station'}).waitFor({state:'visible'})
+      }finally{
+        await page.keyboard.up('s')
+      }
+      await page.waitForSelector('#crossing',{state:'hidden'})
+      assert.equal(await page.textContent('header h1'),'Starfall Station')
+      await page.waitForSelector('.destination[data-to="-1"]')
+    }
     await page.keyboard.down('w')
     if(!firstRun)await page.keyboard.down('a')
     await page.waitForFunction(()=>document.querySelector('header h1').textContent==='Eclipse Square',null,{timeout:85000})
@@ -195,15 +208,19 @@ try{
       await page.keyboard.down('j')
       await page.keyboard.press('q')
       let inverted=false
-      for(let i=0;i<80;i++){
+      for(let i=0;i<320;i++){
         if(await page.isVisible('#overlay')||await page.isVisible('.destination[data-to="1"]'))break
-        await page.keyboard.press('k')
-        if(i%4===0)await page.keyboard.press('Space')
+        // Respond to the same combat prompts a player sees.
+        if(await page.isVisible('#interact.counter'))await page.keyboard.press('e')
+        if(await page.isVisible('[data-action=burst].ready'))await page.keyboard.press('v')
+        if(await page.isVisible('#boss.countering'))await page.keyboard.press('Space')
+        else if(i%6===0)await page.keyboard.press('Space')
+        if(i%5===0)await page.keyboard.press('k')
         if(n===3 && !inverted && await page.locator('#boss i').evaluate(el=>parseFloat(el.style.transform.split('(')[1])<.47)){
           await shot('astral-inverted')
           inverted=true
         }
-        await page.waitForTimeout(1100)
+        await page.waitForTimeout(245)
       }
       await page.keyboard.up('j')
       await shot('astral-end'+n)

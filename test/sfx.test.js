@@ -18,6 +18,10 @@ function graph(){
   const node=()=>({connect(to){this.next=to;return to}})
   const ctx={
     currentTime:0,sampleRate:48000,
+    createBuffer(numberOfChannels,length,sampleRate){
+      const channels=Array.from({length:numberOfChannels},()=>new Float32Array(length))
+      return {numberOfChannels,length,sampleRate,getChannelData:i=>channels[i]}
+    },
     createGain:()=>({...node(),gain:param()}),
     createBiquadFilter:()=>({...node(),Q:param(),frequency:param(),gain:param()}),
     createStereoPanner:()=>({...node(),pan:param()}),
@@ -56,6 +60,43 @@ test('every release cue plays a bounded slice of the recorded sound bank',()=>{
   const offsets=new Set()
   for(let i=0;i<4;i++){fx.play('step',2+i);offsets.add(sources.at(-1).offset)}
   assert.equal(offsets.size,4)
+})
+test('low health loops two recorded transients on the audio clock and restarts only after recovery',()=>{
+  const {ctx,destination,sources}=graph()
+  const hz=32000,bank=ctx.createBuffer(2,5*hz,hz)
+  // Distinct samples at the two cue offsets catch the wrong recording,
+  // a conversion at the output rate, or an accidental mono mix.
+  bank.getChannelData(0)[Math.round((FOLEY.hit2[0]+.02)*hz)]=1
+  bank.getChannelData(1)[Math.round((FOLEY.hit3[0]+.02)*hz)]=1
+  const fx=createSoundscape(ctx,destination,bank)
+  fx.critical(0)
+  assert.equal(sources.length,1) // Rain only.
+  ctx.currentTime=2
+  for(let i=0;i<60;i++)fx.critical(1)
+  assert.equal(sources.length,2)
+  const voice=sources[1],loop=voice.buffer
+  assert(voice.loop)
+  assert.equal(voice.at,2)
+  assert.equal(loop.sampleRate,hz)
+  assert.equal(loop.length,.94*hz)
+  assert(loop.getChannelData(0)[.02*hz]>.5)
+  assert(loop.getChannelData(1)[.246*hz]>.25)
+  assert.equal(loop.getChannelData(0)[.246*hz],0)
+  ctx.currentTime=2.15
+  fx.critical(2)
+  assert(voice.playbackRate.value>1.3)
+  fx.critical(1)
+  assert.equal(voice.playbackRate.value,1)
+  assert.equal(sources.length,2)
+  fx.critical(0)
+  assert(voice.stopAt>=ctx.currentTime&&voice.stopAt-ctx.currentTime<.04)
+  assert.equal(voice.next.next.gain.value,0)
+  ctx.currentTime=12
+  fx.critical(2)
+  assert.equal(sources.length,3)
+  assert.equal(sources[2].buffer,loop)
+  assert.equal(sources[2].at,12)
+  assert(sources[2].playbackRate.value>1.3)
 })
 test('the opening cue runs through street fights and each world has field, battle and guardian music',()=>{
   assert.equal(musicFor(0),musicFor(0,true))

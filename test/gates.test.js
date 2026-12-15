@@ -4,7 +4,7 @@ import {Run} from '../src/run.js'
 import {Campaign,validSave} from '../src/campaign.js'
 import {restore} from '../src/progress.js'
 import {maps,tileAt} from '../src/line.js'
-import {cityGates,insideGate,canTravel,gatesFor,remember,completeJourney} from '../src/gates.js'
+import {atEntrance,atStation,stationOpen,cityGates,insideGate,canTravel,gatesFor,remember,completeJourney} from '../src/gates.js'
 import {streetFloor} from '../src/district.js'
 
 const empty=()=>({save:null,hero:'riven',cleared:0,tickets:[]})
@@ -41,7 +41,6 @@ test('the first run is a continuous city chase with no travel triggers before Ve
   assert.equal(saved.save.arriving,true)
   assert.deepEqual(cityGates(saved).map(g=>g.id),[1,-1])
   const replay=new Run()
-  replay.prologue=true
   assert.deepEqual(gatesFor(replay,saved),[])
   replay.phase='free'
   assert.equal(gatesFor(replay,saved)[0].id,1)
@@ -49,6 +48,27 @@ test('the first run is a continuous city chase with no travel triggers before Ve
   remember(saved,new Campaign(1,undefined,{cleared:[1],checkpoint:1}).save())
   completeJourney(saved,r)
   assert.equal(saved.save.checkpoint,1)
+})
+test('returning saves still start in the arcade and reaching the clock is an explicit choice',()=>{
+  const save=new Campaign(3,undefined,{cleared:[1],checkpoint:1}).save()
+  const record=reload({...empty(),cleared:2,save})
+  const r=new Run()
+  assert(!atStation(r))
+  assert(!atEntrance(r))
+  assert(!stationOpen(empty()))
+  assert(stationOpen(record))
+  assert.deepEqual(gatesFor(r,record),[])
+  walk(r,{x:0,z:113},()=>atEntrance(r))
+  assert.deepEqual(gatesFor(r,record),[])
+  assert(!atEntrance({...r,p:{...r.p,x:3}}))
+  assert(!atEntrance({...r,phase:'battle'}))
+  assert(!atEntrance({...r,realm:3}))
+  const hub=new Run()
+  hub.station=true
+  assert(atStation(hub))
+  assert(!atEntrance(hub))
+  assert.deepEqual(gatesFor(hub,record).map(g=>g.id),[3,-1,1,2])
+  assert.deepEqual(record.save,save)
 })
 test('the tracks remain a direct route and every unlocked doorway is reachable without hitting the patrol',()=>{
   const record=empty()

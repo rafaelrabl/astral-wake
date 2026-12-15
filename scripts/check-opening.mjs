@@ -44,6 +44,39 @@ try{
     assert.equal(await page.locator('#portals .destination').count(),0)
     assert.equal(await page.isVisible('#overlay'),false)
   }
+  const reverse=async save=>{
+    await noGates()
+    assert.equal(await page.textContent('header h1'),'Starfall Arcade')
+    const crossing=page.locator('#crossing')
+    await page.keyboard.down('s')
+    try{
+      // Advance the fixed clock in short steps so a transition can't be
+      // missed even when the browser runs much slower than real time.
+      for(let i=0;i<36&&!await crossing.isVisible();i++)await page.clock.fastForward(64)
+      assert.equal(await crossing.isVisible(),!!save)
+      if(save)assert.equal(await crossing.textContent(),'Starfall Station')
+    }finally{
+      await page.keyboard.up('s')
+    }
+    if(!save){
+      await noGates()
+      assert.equal(await page.textContent('header h1'),'Starfall Arcade')
+      assert.match(await page.textContent('#toast'),/Station closed/)
+      return
+    }
+    for(let i=0;i<24&&await crossing.isVisible();i++)await page.clock.fastForward(64)
+    assert.equal(await crossing.isVisible(),false)
+    assert.equal(await page.textContent('header h1'),'Starfall Station')
+    assert.equal(await page.locator('.destination[data-to="1"]').count(),1)
+    assert.equal(await page.locator('.destination[data-to="-1"]').count(),1)
+    const stored=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).save,slot)
+    assert.deepEqual(stored,save)
+  }
+  for(const path of ['?prologue','']){
+    await ready(path)
+    await reverse()
+  }
+  // Reload at the spawn for the timing-sensitive first patrol.
   await ready()
   await noGates()
   assert.equal(await page.textContent('#goal'),'Reach Eclipse Square')
@@ -79,13 +112,14 @@ try{
   await page.setViewportSize({width:390,height:844})
   await ready('?prologue')
   await noGates()
+  assert.equal(await page.textContent('header h1'),'Starfall Arcade')
   await page.keyboard.down('w')
   await page.clock.runFor(528)
   await shot('comet-mobile')
   await page.keyboard.up('w')
+  await reverse(save)
   await ready()
-  assert.equal(await page.locator('[data-to="1"]').count(),1)
-  assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).save.checkpoint,slot),1)
+  await reverse(save)
   assert.deepEqual(issues,[])
   console.log('Opening, first reward, sound credits, replay and returning player checks passed')
 }finally{

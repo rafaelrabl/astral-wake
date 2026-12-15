@@ -16,11 +16,11 @@ import {createArrival} from './arrival.js'
 import {makeWorld,shards,ground,approachAngle} from './world.js'
 import {createFx,shadow,telegraph,emitSprite} from './fx.js'
 import {createAudio} from './audio.js'
-import {Run} from './run.js'
+import {Run,criticalLevel} from './run.js'
 import {Campaign,loadout} from './campaign.js'
 import {cast,radio,ending,homecoming,tileAt} from './line.js'
 import {makeDoors} from './doors.js'
-import {atStation,completeJourney,remember} from './gates.js'
+import {atEntrance,atStation,stationEntrance,stationOpen,completeJourney,remember} from './gates.js'
 import {createTrials} from './trials.js'
 import {journal,write} from './progress.js'
 import {createRealm} from './realms.js'
@@ -125,11 +125,11 @@ let yaw=0,pitch=.13,orbit=0,zoom=0,camY=0,camX=0,camZ=13,battle=0
 const hitLight=new T.PointLight(0xa6f4ff,0,6)
 scene.add(hitLight)
 const foeModels=new Map(),balls=new Map(),pool=[]
-function newRun(atSquare=false,save=null,prologue=false){
+function newRun({atSquare=false,station=false,save=null}={}){
   run=new Run(city.colliders,event)
-  run.prologue=prologue
+  run.station=station
+  if(save)run.restoreSquare(save)
   if(atSquare){
-    run.restoreSquare(save)
     Object.assign(run.p,{x:0,z:13,y:0})
     run.lastGround={x:0,z:13,y:0}
   }
@@ -171,10 +171,18 @@ function travel(dt){
   cover.style.opacity=min(1,transit.age/.32,(1.05-transit.age)/.4)
   if(age<.34&&transit.age>=.34){
     const id=gate.id
-    if(id===0)newRun()
-    else if(id===-1){
+    if(id===0){
+      if(!run.realm&&run.phase==='explore'){
+        // Keep the current patrol rewards even if the player doubles back.
+        run.saveSquare()
+        const {hp,mp}=run.p,charge=run.charge
+        newRun({station:true,save:run.squareSave})
+        Object.assign(run.p,{hp,mp})
+        run.charge=charge
+      }else newRun({station:true})
+    }else if(id===-1){
       run.saveSquare()
-      newRun(true,run.squareSave)
+      newRun({atSquare:true,save:run.squareSave})
     }else{
       const carry=run.phase==='free'&&(!run.realm||id===run.realm+1)
       depart(id,journal.routes?.[id]??(carry?loadout(run):{}))
@@ -273,11 +281,11 @@ function onMenu(action){
   }
   if(action==='retry')depart(checkpoint.id,checkpoint,true)
   if(action.startsWith('equip-'))run.equip(action.slice(6))
-  if(action==='explore')newRun(false,null,true)
+  if(action==='explore')newRun()
   if(action==='restart'){
     const arena=run.wave>0||(!run.p.dead&&run.p.z<19.5)
     if(arena&&!run.squareSave)run.saveSquare()
-    newRun(arena,run.squareSave,run.prologue)
+    newRun({atSquare:arena,save:arena?run.squareSave:null})
     if(arena&&action==='restart'){run.p.z=camZ=-1.42;run.startWave()}
   }
   if(/^[012]$/.test(action))run.choose(Number(action))
@@ -285,6 +293,7 @@ function onMenu(action){
 }
 function openMenu(type){
   menu=type
+  audio.critical(0)
   input.reset()
   input.releaseMouse()
   showMenu(type,run,onMenu,audio,input)
@@ -485,6 +494,10 @@ function event(name,data){
       toast('Eclipse break   ·   Jump over the shockwave')
       break
     case 'warning': toast('Jump over the shockwave');break
+    case 'riposte':
+      audio.play('danger',panAt(data))
+      fx.flash(data.x,data.y+2,data.z,0xff2649,3.8,.29)
+      break
     case 'quake':
       audio.play('quake');shake=.18
       fx.burst(data.x,data.y+.27,data.z,0xff2077,75,7,.54)
@@ -533,6 +546,11 @@ function event(name,data){
     case 'land':stepDistance=0;audio.play('land');fx.burst(p.x,p.y,p.z,0x9fdcff,14,1.7,.18);break
     case 'strike':audio.play(data.boss?'swing4':'swing2',panAt(data));break
     case 'slam':
+      if(data.riposte){
+        shake=.16
+        audio.play('quake',panAt(data))
+        fx.burst(data.tx,data.y+.35,data.tz,0xff6645,56,8,.35)
+      }
       if(data.blast)fx.beam(data.tx,data.y,data.tz,0xd63194)
       else fx.ring(data.tx,data.y,data.tz,0xfe265a,data.rad,.25)
       break
@@ -700,8 +718,9 @@ function frameCamera(dt){
   camera.fov=54+5*rush+plaza*min(49,max(0,(1.06-camera.aspect)*67))+(run.ride?12:0)+2*battle+(1-chaseDistance)*24+(p.dodge?sin(p.dodge*Math.PI)*4:0)
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
-// A returning player can replay the opening without erasing any checkpoints.
-newRun(false,null,new URLSearchParams(location.search).has('prologue'))
+// The public site, installed app and portable copy all start on the street.
+newRun()
+let atClock=false
 // Give the opening recordings a head start without blocking a slow connection.
 await Promise.race([audio.ready,new Promise(resolve=>setTimeout(resolve,3000))])
 let last=performance.now(),frames=0,total=0
@@ -711,7 +730,7 @@ function animate(now){
   last=now
   const control=input.read(dt,yaw)
   if(menu){requestAnimationFrame(animate);return}
-  if(arrivalTime===0&&!arrival&&control.mag>.1){
+  if(arrivalTime===0&&!arrival&&control.mag>.1&&cos(control.direction)>.1){
     arrival=createArrival(scene)
     audio.play('arrival')
   }
@@ -740,9 +759,16 @@ function animate(now){
   }
   if(!menu&&!transit&&exitDelay<=0){
     const gate=doors.entered(run)
+    const inside=atEntrance(run)
     if(gate)cross(gate)
+    else if(inside&&!atClock){
+      if(stationOpen(journal))cross(stationEntrance)
+      else toast('Station closed · Defeat Vesper in Eclipse Square')
+    }
+    atClock=inside
   }
   const p=run.p
+  audio.critical(menu||transit||muted||document.hidden||run.phase==='free'?0:criticalLevel(p))
   if(!transit&&!menu&&!p.airborne&&p.speed>.38&&!p.attack&&!p.dodge&&!p.dead){
     stepDistance+=p.speed*step
     if(stepDistance>.26){audio.play('step');stepDistance-=.26}

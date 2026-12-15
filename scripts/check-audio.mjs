@@ -136,6 +136,40 @@ try{
     assert(s.eclipse>s.dip+4,'Expected a break before the eclipse accent in '+s.realm)
     assert(s.peak>0&&s.peak<.95,'Output should retain headroom in '+s.realm)
   }
+  // Isolate the warning in a dry realm. No animation frames or intervals
+  // run during this render, so a frame-driven heartbeat cannot pass.
+  const pulse=await page.evaluate(async()=>{
+    const rate=32000,render=new OfflineAudioContext(2,rate*6,rate)
+    window.AudioContext=function(){return render}
+    const audio=window.sound.createAudio()
+    audio.level('music',0)
+    audio.level('effects',1)
+    audio.setRealm(2)
+    audio.critical(1) // The warning may arrive before the bank finishes.
+    await audio.ready
+    await audio.unlock()
+    const at=(t,f)=>render.suspend(t).then(()=>{f();render.resume()})
+    at(1.88,()=>audio.critical(2))
+    at(3.24,()=>audio.critical(0))
+    at(3.7,()=>audio.critical(2))
+    at(3.76,()=>audio.setMuted(true))
+    at(3.94,()=>audio.critical(2))
+    at(4.09,()=>audio.setMuted(false))
+    at(4.51,()=>audio.critical(1))
+    at(4.59,()=>audio.level('effects',0))
+    at(4.75,()=>audio.critical(1))
+    at(4.89,()=>audio.level('effects',1))
+    at(5.41,()=>audio.critical(1))
+    const pcm=(await render.startRendering()).getChannelData(0)
+    const peak=(a,b)=>pcm.subarray(a*rate,b*rate).reduce((p,v)=>Math.max(p,Math.abs(v)),0)
+    return {
+      beat:[0,.23,.94,1.17,1.89,2.05,2.55,3.19,3.7,4.52,5.42].map(t=>peak(t,t+.09)),
+      rest:[peak(.48,.92),peak(2.26,2.5),peak(3.31,3.69),peak(3.86,4.5),peak(4.71,5.4)]
+    }
+  })
+  assert(pulse.beat.every(p=>p>.055&&p<.65),'Missing or excessive heartbeat '+pulse.beat)
+  assert(pulse.rest.every(p=>p<.001),'Warning persisted between beats or after reset '+pulse.rest)
+  console.log('Heartbeat pairs, acceleration, recovery, mute, effects volume and restart passed.')
   assert.equal(loaded.size,expected.size)
   assert.deepEqual(errors,[])
   assert(result.stats.every((st,i)=>st.peak<1&&(i===5?st.dB<-70:st.dB>-55)))

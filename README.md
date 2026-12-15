@@ -8,13 +8,15 @@ An original action RPG built with Astra 6.3. Start running down **Starfall Arcad
 
 ![A comet over Starfall Arcade](screenshots/first-light.webp)
 
-Follow the gold marker to **Eclipse Square**. Beat Vesper to open the first gate to **The Drowned Line**. Your equipment and powers are saved as soon as the gate appears. If you have an existing campaign, [replay the opening](https://astral-wake.vercel.app/?prologue) or choose **New run** in the city pause menu. Your campaign checkpoint stays intact.
+Follow the gold marker to **Eclipse Square**. Beat Vesper to open the first gate to **The Drowned Line**. Your equipment and powers are saved as soon as the gate appears. Replaying the city keeps your existing campaign checkpoint intact.
 
 ## Returning to Starfall Station
 
+Everyone starts facing the comet in **Starfall Arcade**. Go forward to play the city. Once you have beaten Vesper, hold **S** from the starting point to enter the illuminated double doors behind you. The portals are inside the station.
+
 ![The portals at Starfall Station](screenshots/starfall-arcade.webp)
 
-| After the prologue | Where it takes you |
+| Inside Starfall Station | Where it takes you |
 | --- | --- |
 | Right portal · W + D | Begin the story or resume your latest checkpoint |
 | Left portal · W + A | Go straight to Eclipse Square for a quick fight |
@@ -27,7 +29,7 @@ After a guardian falls, walk through the new portal to continue. Gold gates at t
 
 ![The Drowned Line](screenshots/drowned-line.webp)
 
-The five chapters took 19–23 minutes in direct-route simulations. Allow extra time for the city prologue, reading, equipment, detours and retries.
+The five chapters took 18–23 minutes in direct-route simulations. Allow extra time for the city prologue, reading, equipment, detours and retries.
 
 - Light five stations in each world to open the guardian’s terminus. Follow the gold marker along the main track. Look off the sides of bridges for optional jumps. Press **T** to see a map and a clue. **Q** faces the next stop between fights.
 - Fight through 70 waves including the five guardians. Break shields with Starfall or a combo finisher. Look for the warning before a charging enemy lunges. Some stations also have hazards, from rising tides to solar flares.
@@ -58,6 +60,12 @@ Two chests are hidden in the city, with three more in each of the five worlds. A
 
 **Perfect dodge** just before impact, then press **E** or **LT** while Reprise is visible to return a slash to a nearby foe. On touch, tap the prompt.
 
+**Counterattacks** reward a change of rhythm. Six light hits in quick succession can provoke Vesper or a guardian into a sweep. Finishers and spells count twice. Jump as the circle closes or dodge at the last moment. Strike during **Exposed** for 35% extra damage. If you back off for 2.3 seconds the combo pressure resets. A guardian cannot counter during a trial or its reward stagger.
+
+**Wisps** aim briefly before committing to a shot. Their second volley spreads in a fan. From the third world onward they always fire a fan, and three enemies can prepare attacks together.
+
+**Low health** turns your HP ring red and starts a two-beat warning at 25% of maximum health. It speeds up at 12.5%. The effects slider controls its volume and the red indicator stays visible when muted.
+
 **Crowned enemies** bind the rest of their wave. Defeat their leader to release the others. In a **beacon** encounter, spend five seconds inside the glowing circle or defeat every attacker. Time in the circle accumulates, so you can leave to dodge.
 
 The Tideweaver closes a net of projectiles around your last position. Run toward the creature through the opening, or interrupt its cast with Starfall or a combo finisher. Tickjack changes direction between jumps. Dodge both and counterattack during its long recovery.
@@ -66,7 +74,7 @@ Each guardian has a different challenge at half health. Follow the prompts to li
 
 ![The Hollow Sun](screenshots/hollow-sun.webp)
 
-The game saves after stations, tickets and springs. On your next visit, walk through the portal marked **Continue**. Retrying restores health and burst and reduces incoming damage until you clear a station. Each world has its own checkpoint. Your tickets and unlocked heroes stay with you when you replay a cleared world.
+The game saves after stations, tickets and springs. On your next visit, walk back through the station doors, then take the right portal marked **Continue**. Retrying restores health and burst and reduces incoming damage until you clear a station. Each world has its own checkpoint. Your tickets and unlocked heroes stay with you when you replay a cleared world.
 
 ## Soundtrack
 
@@ -81,8 +89,6 @@ Use a current WebGL 2 browser. The opening track and effects load alongside the 
 Progress is stored in this browser on this device. Clearing site data removes it. A downloaded file has separate storage from the website and some browsers restrict saves for local files.
 
 ## City prologue
-
-![Starfall Arcade](screenshots/starfall-arcade.webp)
 
 Click once inside the game to capture the mouse. Move it to look around, even while holding left-click to attack. Press **C** to free the cursor for the HUD or **Esc** to pause. Menus release the mouse automatically. If your browser blocks capture, mouse-look still works within the game window.
 
@@ -146,6 +152,7 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `node scripts/check.mjs --live` | Test the Vercel production site |
 | `node scripts/check-opening.mjs` | Test the playable opening, actual sound playback and returning player flow. Add `--live` for production |
 | `node scripts/pace.mjs` | Simulate five chapters with four starting builds |
+| `node scripts/check-critical.mjs` | Check both HP warnings, defeat and retry. Add `--live` for production |
 | `node scripts/check-line.mjs` | Test boarding, resume, all five settings and combat in Chrome. Add `--live` for production |
 | `node scripts/check-line.mjs --express` | Test a skyrail launch and landing in Chrome |
 | `node scripts/check-audio.mjs` | Check stereo playback and measure the four music stages in each setting |

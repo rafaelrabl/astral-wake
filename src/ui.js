@@ -1,9 +1,9 @@
 import {relics,spent,capacity as apCapacity,nearChest} from './relics.js'
 import {Vector3} from 'three'
-import {blades,upgrades,talents} from './run.js'
+import {blades,upgrades,talents,criticalLevel} from './run.js'
 import {cast as heroes,roman} from './line.js'
 import {hazards} from './campaign.js'
-import {atStation} from './gates.js'
+import {atStation,stationOpen} from './gates.js'
 import {journal} from './progress.js'
 import {railMenu,chart} from './timetable.js'
 import {shards} from './world.js'
@@ -14,6 +14,7 @@ const controls=[...document.querySelectorAll('#skills button')]
 const waypoint=$('#waypoint'),tags=$('#tags'),health=$('#health'),capacity=$('#capacity'),arc=$('#life-arc'),mp=$('#energy'),bar=$('.bar i')
 const boss=$('#boss'),bossBar=$('.bossbar i'),chain=$('#chain'),tip=$('#tip'),touchHelp=$('#touch-help')
 const lookHelp=$('#look-help')
+const vitals=$('#vitals'),hpLabel=$('.numbers b')
 const bladeButton=$('#blade'),area=$('header h1'),shardCount=$('#shard-count'),cast=$('[data-action=cast]')
 const line=$('#line'),map=$('#map'),plan=map.querySelector('canvas'),burst=$('[data-action=burst]')
 const keyboards={attack:'J',cast:'K',jump:'Space',dash:'Shift',burst:'V'}
@@ -186,12 +187,23 @@ export function drawHUD(run,camera,input){
   const castTitle='Starfall (K or right click) • '+run.cost+' MP'
   if(cast.title!==castTitle)cast.title=castTitle
   set(health,p.hp);set(capacity,'/ '+p.max)
+  const critical=criticalLevel(p)
+  if(critical!==Number(vitals.dataset.critical||0)){
+    if(critical)vitals.dataset.critical=critical
+    else delete vitals.dataset.critical
+    set(hpLabel,critical?'LOW HP':'HP')
+  }
   arc.setAttribute('stroke-dasharray',83*p.hp/p.max+' 100')
   set(mp,Math.floor(p.mp));bar.style.transform='scaleX('+p.mp/60+')'
   const warden=alive.find(e=>e.boss)
   boss.hidden=!warden
-  if(warden)set(boss.firstElementChild,run.map?.boss||'Vesper, the Hollow Crown')
-  if(warden)bossBar.style.transform='scaleX('+warden.hp/warden.max+')'
+  if(warden){
+    const cue=warden.riposte?(warden.contact?'Exposed  ·  Strike now':'Counter  ·  Dodge or jump'):''
+    set(boss.firstElementChild,cue||run.map?.boss||'Vesper, the Hollow Crown')
+    boss.classList.toggle('countering',!!cue&&!warden.contact)
+    boss.classList.toggle('exposed',!!cue&&warden.contact)
+    bossBar.style.transform='scaleX('+warden.hp/warden.max+')'
+  }
   chain.hidden=run.chain<2
   if(!chain.hidden)set(chain.firstChild,run.chain)
   for(const b of controls){
@@ -203,6 +215,9 @@ export function drawHUD(run,camera,input){
   set(bladeButton.querySelector('kbd'),input.pad?'RB':'R')
   set($('#move-key'),input.pad?'LS':'WASD')
   $('#hud').classList.toggle('opening',opening)
+  const returning=opening&&p.z>=99&&stationOpen(journal)
+  $('#station-hint').hidden=$('#station-touch').hidden=!returning
+  if(returning)set($('#station-key'),input.pad?'LS ↓':'S')
   tip.hidden=(input.touch&&!input.pad)||!!run.realm
   set(lookHelp,input.pad?'Right stick to look':input.mouseLook?'Move to look · C for cursor':'Click once to look')
   touchHelp.hidden=!input.touch||input.pad||!!run.realm
@@ -242,7 +257,7 @@ function pauseScreen(run,input,sound){
     const key=title.toLowerCase(),v=Math.round(sound.mix[key]*100)
     return '<label>'+title+'<input type="range" min="0" max="100" data-mix="'+key+'" value="'+v+'"><output>'+v+'%</output></label>'
   }).join('')
-  const advice=run.inStreet||run.phase==='battle'?'Perfect dodge, then '+(input.pad?'press LT':touch?'tap Reprise':'press E')+' to counter with Reprise.':run.realm?(run.hazardTip||'Land hits to charge your burst. Use it to clear incoming shots.'):district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
+  const advice=run.inStreet||run.phase==='battle'?'Perfect dodge, then '+(input.pad?'press LT':touch?'tap Reprise':'press E')+' to counter with Reprise.':run.realm?(run.hazardTip||'Land hits to charge your burst. Use it to clear incoming shots.'):!run.station&&stationOpen(journal)?'To resume your journey, enter the clock tower behind the starting point.':district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
   const song=sound.song.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
   return `<div class="pause-head">
     ${$('.crest').outerHTML}
