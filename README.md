@@ -1,14 +1,41 @@
-# Astral Wake
+# Astral Wake — The Last Train
 
 **[Play Astral Wake in your browser](https://astral-wake.vercel.app/)**
 
-An Astra 6.3 action RPG showcase. Follow the tram lines through Starfall Arcade, race across the roofs of Crown Heights and seal the rift in Eclipse Square.
+Eleven years after the last train disappeared, Riven hears his sister call his stop. She’s still driving.
+
+An original action RPG built with Astra 6.3. Press **T → Board the train** or click **The Last Train** to start the campaign immediately. You can also play through the original city first and take your powers and blades aboard after beating Vesper.
+
+![The Drowned Line](screenshots/drowned-line.webp)
+
+## The journey
+
+Allow about half an hour for the five chapters. The direct routes took 23–28 minutes in combat simulations, before reading, upgrade choices or detours.
+
+- Light five stations in each world to open the guardian’s terminus. Follow the gold marker or take your own route. Press **T** to see a map and a clue. **Q** faces the next stop between fights.
+- Fight through 70 waves including the five guardians. Break shields with Starfall or a combo finisher. Look for the warning before a charging enemy lunges. Some stations also have hazards, from rising tides to solar flares.
+- Collect chimes on bridges for health and burst energy. Visit turquoise springs to raise your maximum health and refill your gauges. Look for a hidden double-jump route in each world. **All five lost tickets change the ending.**
+- Pick powers twice per chapter. Press **V** with a full gauge to use your hero’s burst. Switch heroes between fights in the **T** menu.
+
+| Hero | Joins after | Burst |
+| --- | --- | --- |
+| Riven | Available at the start | Starbreak charges quickly and blasts nearby enemies |
+| Lyra | I · The Drowned Line | Refrain restores health and rains light on foes |
+| Orrin | III · The Brass Meridian | Zenith shatters armor at close range |
+
+![The Hollow Sun](screenshots/hollow-sun.webp)
+
+The game saves after stations, tickets and springs. On your next visit press **T → Continue**. Retrying restores health and burst and reduces incoming damage until you clear a station. Replaying a chapter replaces your checkpoint after confirmation. Your tickets and unlocked heroes stay with you.
+
+## Offline play
+
+Use a current WebGL 2 browser. The first key press or click starts the audio. After you load the game online, supported browsers keep a copy for offline play. Use the browser’s install option where available. You can also [download the entire game as one HTML file](https://github.com/rafaelrabl/astral-wake/raw/refs/heads/main/docs/index.html) and open it locally in Chrome.
+
+Progress is stored in this browser on this device. Clearing site data removes it. A downloaded file has separate storage from the website and some browsers restrict saves for local files.
+
+## City prologue
 
 ![Starfall Arcade](screenshots/starfall-arcade.webp)
-
-## Play
-
-Use a WebGL 2 browser. For offline play, [download the single-file build](https://github.com/rafaelrabl/astral-wake/raw/refs/heads/main/docs/index.html) and open it locally. The first key press or click starts the audio. The standalone build was tested offline in desktop Chrome.
 
 Click once inside the game to capture the mouse. Move it to look around, even while holding left-click to attack. Press **C** to free the cursor for the HUD or **Esc** to pause. Menus release the mouse automatically. If your browser blocks capture, mouse-look still works within the game window.
 
@@ -22,9 +49,11 @@ Follow the gold marker through the shopping district. Three patrols guard the ma
 | Solstice | Clear the first patrol in Starfall Arcade | Combo finishers add a solar burst for 30 extra damage |
 | Nightfall | Reach the violet beacon in Crown Heights | Slash 20% faster and deal 50% more damage in the air |
 
-The second and third patrols and the [rooftop sentries](screenshots/nightfall.webp) each offer a choice of powers. In the square, approach the violet rift to start the three waves and earn two more powers. A square retry retains the equipment, shards and powers you brought into the fight. A new run resets everything. Use **Skip to square** from the pause menu for a quick arena run.
+The second and third patrols and the [rooftop sentries](screenshots/nightfall.webp) each offer a choice of powers. In the square, approach the violet rift to start the three waves and earn two more powers. A square retry retains the equipment, shards and powers you brought into the fight. Use **Skip to square** from the city pause menu for a quick arena run.
 
-![Eclipse Square](screenshots/eclipse-square.webp)
+Each of the eleven blue shards adds 5 max HP. Six are in the district, three in the square, and two across the floating platforms on opposite sides. A missed jump returns you to the square. In battle, land sword strikes to replenish MP. Dodge as a warning ring fills to recover MP and briefly slow time. Aerial strikes deal extra damage.
+
+## Controls
 
 | Control | Action |
 | --- | --- |
@@ -36,7 +65,9 @@ The second and third patrols and the [rooftop sentries](screenshots/nightfall.we
 | K or right click | Cast Starfall on a nearby enemy |
 | Shift | Dodge in your movement direction |
 | Space | Jump. Press again in the air for a second jump |
-| Q | Toggle target lock |
+| Q | Toggle target lock or face the next station |
+| T | Open the journey, map and character selection |
+| V | Use your hero’s burst |
 | R | Cycle unlocked blades, or choose one in the pause menu |
 | 1, 2, 3 | Choose a power |
 | Esc or P | Pause, see controls or start a new run |
@@ -44,9 +75,7 @@ The second and third patrols and the [rooftop sentries](screenshots/nightfall.we
 
 On touchscreens, drag the left half to move and the right half to turn. Tap or hold the command buttons. Tap the blade name to switch. Landscape gives the clearest view.
 
-Each of the eleven blue shards adds 5 max HP. Six are in the district, three in the square, and two across the floating platforms on opposite sides. A missed jump returns you to the square. In battle, land sword strikes to replenish MP. Dodge as a warning ring fills to recover MP and briefly slow time. Aerial strikes deal extra damage.
-
-![The final wave in Chrome](screenshots/vesper.webp)
+For a standard gamepad, use the left stick to move and the right to look. **X** attacks, **Y** casts, **A** jumps, **B** dodges, **LB** locks on, **RB** changes blades and **RT** triggers a burst. **Start** pauses and **Select** opens the journey. Navigate menus with the D-pad or left stick, **A** to choose and **B** to go back.
 
 ## Development
 
@@ -57,7 +86,7 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `npm ci` | Install the locked dependencies |
 | `npm run dev` | Start the local development server |
 | `npm test` | Run movement, combat and full-run tests |
-| `npm run build` | Build a static site in `dist/` |
+| `npm run build` | Refresh the public HTML file and build the site in `dist/` |
 | `npm run preview` | Serve the built site locally |
 | `npm run portable` | Rebuild the standalone HTML game |
 | `npm run public:offline` | Refresh the single-file public download in `docs/index.html` |
@@ -66,16 +95,21 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `node scripts/check.mjs --public-offline --roofs` | Climb the canopies, unlock Nightfall and defeat the rooftop sentries in Chrome |
 | `node scripts/check.mjs --public-offline --camera` | Test mouse-look, combat and cursor release in Chrome |
 | `node scripts/check.mjs --live` | Test the Vercel production site |
+| `node scripts/pace.mjs` | Simulate five chapters with four starting builds |
+| `node scripts/check-line.mjs` | Test boarding, resume, all five settings and combat in Chrome. Add `--live` for production |
+| `node scripts/check-install.mjs` | Check offline startup and reconnection after a build. Add `--live` for production |
 
 ### Deployment
 
-Vercel builds the [live game](https://astral-wake.vercel.app/) from the GitHub `main` branch using Vite. Run `npm run public:offline` before committing a game update to refresh the separate offline download.
+Vercel builds the [live game](https://astral-wake.vercel.app/) from the GitHub `main` branch using Vite. Commit the updated `docs/index.html` after building to keep the GitHub download current.
 
 The Chrome check drives gameplay with real inputs and captures screenshots in the operating system's temporary folder. Run duration, enemy placement and choices can vary.
 
 ### Files
 
 - `src/run.js` contains the simulation, enemy behavior and upgrades.
+- `src/line.js` defines the maps and story. `src/realms.js` draws them. `src/campaign.js` runs the encounters and `src/elite.js` handles special attacks.
+- `src/progress.js` stores the journey. `src/timetable.js` draws the maps and menus.
 - `src/main.js` coordinates rendering, camera movement, sound and effects.
 - `src/district.js` defines streets, roof heights, obstacles and patrols. `src/chase.js` handles enemy navigation around shop corners.
 - `src/hero.js`, `src/hero-blades.js` and `src/foes.js` build and animate the characters.

@@ -252,15 +252,19 @@ export async function makeWorld(scene){
   const rim=new T.DirectionalLight(0x79d4ff,2.35)
   rim.position.set(1,4,-10);scene.add(rim)
   const sky=createSky(scene,maps)
-  const rain=makeGround(scene,maps.onyx)
-  const updateSeal=makeSeal(scene)
-  const crystals=shards.map((p,i)=>makeShard(scene,p,i))
-  const prize=makeCache(scene)
-  return (time,camera,phase,taken,inverted,cacheOpen)=>{
+  const town=new T.Group()
+  scene.add(town)
+  const rain=makeGround(town,maps.onyx)
+  const updateSeal=makeSeal(town)
+  const crystals=shards.map((p,i)=>makeShard(town,p,i))
+  const prize=makeCache(town)
+  return Object.assign((time,camera,phase,taken,inverted,cacheOpen,realm)=>{
+    sky.position.copy(camera.position)
+    town.visible=!realm
+    if(realm)return
     prize(time,inverted||cacheOpen)
     rain(time,inverted)
-    sky.position.copy(camera.position)
     updateSeal(time,phase==='explore',camera)
     crystals.forEach((f,i)=>f(time,inverted||taken.has(i)))
-  }
+  },{onyx:maps.onyx,fog:scene.fog})
 }

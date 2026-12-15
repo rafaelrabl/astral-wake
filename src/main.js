@@ -2,6 +2,7 @@ import '@fontsource/cinzel/latin-600.css'
 import '@fontsource/outfit/latin-400.css'
 import '@fontsource/outfit/latin-600.css'
 import './style.css'
+import './install.js'
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
@@ -16,8 +17,14 @@ import {makeWorld,shards,ground,approachAngle} from './world.js'
 import {createFx,shadow,telegraph,emitSprite} from './fx.js'
 import {createAudio} from './audio.js'
 import {Run} from './run.js'
+import {Campaign,loadout} from './campaign.js'
+import {maps,cast,radio} from './line.js'
+import {journal,write} from './progress.js'
+import {createRealm} from './realms.js'
+import {makeSignals} from './signals.js'
+import {portrait} from './portraits.js'
 import {inputManager} from './input.js'
-import {toast,showWave,showMenu,closeMenu,drawHUD,hurtFlash,damageTag,makeTag} from './ui.js'
+import {toast,callout,showWave,showMenu,closeMenu,drawHUD,hurtFlash,damageTag,makeTag} from './ui.js'
 
 const $=s=>document.querySelector(s)
 const canvas=$('#game')
@@ -46,8 +53,27 @@ scene.add(buildings)
 const city=createCity(buildings)
 const eclipse=createEclipse(scene)
 let inversion=0
-const hero=createHero()
-scene.add(hero.root)
+const signals=makeSignals(scene)
+const realms=new T.Group()
+scene.add(realms)
+const models=new Map(),hero={}
+const originalPortrait=$('.portrait img').src
+let landscape,land,checkpoint,previousMenu,storageWarning=false
+function bearer(id){
+  if(hero.root?.name===id)return
+  let model=models.get(id)
+  if(!model){
+    model=createHero(id)
+    model.face=id==='riven'?originalPortrait:portrait(renderer,model)
+    model.root.name=id
+    models.set(id,model)
+  }
+  if(hero.root)scene.remove(hero.root)
+  Object.assign(hero,model)
+  scene.add(hero.root)
+  $('.portrait img').src=model.face
+  $('.portrait img').alt=cast.find(c=>c.id===id).name
+}
 const shade=shadow(scene,1)
 const fx=createFx(scene,hero)
 const audio=createAudio()
@@ -74,9 +100,47 @@ function newRun(atSquare=false,save=null){
     Object.assign(run.p,{x:0,z:13,y:0})
     run.lastGround={x:0,z:13,y:0}
   }
+  resetWorld()
+}
+function persist(){
+  if(!write()&&!storageWarning){
+    storageWarning=true
+    toast('Storage unavailable · Progress lasts until you leave')
+  }
+}
+function autosave(){
+  checkpoint=run.save()
+  journal.save=checkpoint
+  persist()
+}
+function depart(id,save={},retry=false){
+  run=new Campaign(id,event,save)
+  if(retry){run.p.hp=run.p.max;run.charge=100;run.secondChance=true}
+  resetWorld()
+  autosave()
+  if(!retry&&(!save.id||save.arriving))openMenu('story')
+  else toast(retry?'Signal restored · Burst ready':'Journey resumed')
+}
+function resetWorld(){
+  $('#radio').textContent=''
+  run.hero=journal.hero
+  bearer(run.hero)
+  if(land!==run.realm){
+    landscape?.dispose()
+    realms.clear()
+    land=run.realm
+    landscape=land?createRealm(realms,run.map,world.onyx):null
+    scene.fog=landscape?.fog||world.fog
+    audio.setRealm(land)
+  }
   audio.setBattle(false)
   yaw=camX=camY=battle=zoom=freeze=slow=shake=orbit=followTime=0
-  camZ=run.p.z;pitch=.13;inversion=0;chaseDistance=1;steer=0
+  camX=run.p.x;camZ=run.p.z
+  if(run.realm){
+    const t=run.waypoint
+    yaw=run.p.yaw=Math.atan2(camX-t.x,camZ-t.z)
+  }
+  pitch=.13;inversion=0;chaseDistance=1;steer=0
   for(const [e,m] of foeModels)removeFoe(e,m)
 }
 function removeFoe(e,m){
@@ -92,7 +156,33 @@ function full(){
 }
 function onMenu(action){
   input.reset()
+  const from=menu
   menu='';closeMenu();audio.play('click')
+  if(action==='journey'){previousMenu=from;openMenu('journey');return}
+  if(action==='cancel'){openMenu('journey');return}
+  if(action==='overwrite'){action='visit-'+run.destination}
+  else if(action.startsWith('visit-')&&journal.save){
+    run.destination=+action.slice(6);openMenu('confirm');return
+  }
+  if(action==='back'&&previousMenu){openMenu(previousMenu);return}
+  if(action.startsWith('hero-')){
+    const id=action.slice(5)
+    if(!run.inStreet&&run.phase!=='battle'&&cast.some(c=>c.id===id&&c.unlock<=journal.cleared)){
+      journal.hero=run.hero=id;bearer(id);persist()
+    }
+    openMenu('journey');return
+  }
+  if(action==='continue'&&journal.save)depart(journal.save.id,journal.save)
+  if(action==='board'){
+    const next=run.realm+1
+    depart(next,loadout(run))
+  }
+  if(action.startsWith('visit-')){
+    const id=+action.slice(6)
+    if(maps[id]&&id<=journal.cleared+1)depart(id)
+  }
+  if(action==='retry')depart(checkpoint.id,checkpoint,true)
+  if(action==='home')newRun()
   if(action==='free'){run.p.attack=run.p.cast=run.p.dodge=0;run.phase='free';run.p.hp=run.p.max;run.p.mp=60}
   if(action.startsWith('equip-'))run.equip(action.slice(6))
   if(action==='explore')newRun()
@@ -109,10 +199,16 @@ function openMenu(type){
   menu=type
   input.reset()
   input.releaseMouse()
-  showMenu(type,run,onMenu,audio)
+  showMenu(type,run,onMenu,audio,input)
+}
+function journey(){
+  if(menu==='journey')onMenu('back')
+  else if(!menu&&run.phase!=='dying'){previousMenu='';openMenu('journey')}
 }
 function pause(){
-  if(menu==='pause')onMenu('resume')
+  if(menu==='journey')onMenu('back')
+  else if(menu==='confirm')onMenu('cancel')
+  else if(menu==='pause')onMenu('resume')
   else if(!menu&&run.phase!=='dying')openMenu('pause')
 }
 function cycleBlade(){
@@ -120,6 +216,7 @@ function cycleBlade(){
   if(!run.switchBlade())toast('Clear the Arcade patrol or find the rooftop cache')
 }
 function command(key){
+  if(key==='KeyT'){journey();return true}
   if(key==='KeyR'&&!menu){cycleBlade();return true}
   if(key==='KeyM'){setSound(!muted);return true}
   if(key==='KeyF'){full();return true}
@@ -128,7 +225,7 @@ function command(key){
     onMenu(String(+key[5]-1));return true
   }
   if(menu&&key==='Enter'&&document.activeElement?.tagName!=='BUTTON'){
-    $('#menu button')?.click();return true
+    $('#menu button:enabled')?.click();return true
   }
   return false
 }
@@ -143,6 +240,8 @@ const input=inputManager(canvas,{
   }
 })
 $('#blade').onclick=cycleBlade
+$('#line').onclick=journey
+$('#map').onclick=journey
 $('#pause').onclick=pause
 $('#sound').onclick=()=>setSound(!muted)
 $('#full').onclick=full
@@ -156,6 +255,37 @@ canvas.addEventListener('wheel',e=>{
 function event(name,data){
   const p=run.p
   switch(name){
+    case 'chime':
+      audio.play('pickup');fx.burst(data.x,data.y,data.z,0xa0fffd,24,3,.32,1)
+      if(run.chimes.size===1)toast('Bell note · +4 HP and +10% burst')
+      break
+    case 'charging':toast('Land hits to charge '+cast.find(c=>c.id===run.hero).power);break
+    case 'revive':audio.play('upgrade');toast('Second Wind · 40 HP');break
+    case 'burst':{
+      const info=cast.find(c=>c.id===run.hero)
+      const tint=parseInt(info.color.slice(1),16)
+      toast(info.power)
+      audio.play('upgrade');audio.play('cast')
+      shake=.12;slow=.29
+      for(let i=0;i<3;i++)fx.ring(p.x,p.y+i*.21,p.z,i===1?0xffedb5:tint,data*(.88+.06*i),.43+i*.13)
+      fx.burst(p.x,p.y+1,p.z,tint,100,14,1.14,1)
+      break
+    }
+    case 'save':autosave();break
+    case 'danger':toast(data);audio.play('select');break
+    case 'sealed':toast('Light all five stations to wake the guardian');break
+    case 'spring':
+      audio.play('upgrade');fx.beam(p.x,p.y,p.z,0x66ffeb)
+      toast('Wellspring · +5 max HP and full burst');break
+    case 'ticket':
+      if(!journal.tickets.includes(run.realm))journal.tickets.push(run.realm)
+      audio.play('upgrade');openMenu('ticket');break
+    case 'station':
+      audio.play('pickup')
+      if([1,4].includes(run.cleared.size))callout(run.map.voice,radio[run.realm][run.cleared.size===1?0:1])
+      if(run.cleared.size===1)toast((input.pad?'LB':'Q')+' faces the next stop · Follow the gold marker')
+      if([2,3,5].includes(run.cleared.size))toast(run.cleared.size===5?'Five stations lit · Terminus open':data.name+' · Checkpoint saved')
+      break
     case 'patrol':
       audio.setBattle(true);audio.play('spawn');steer=0
       toast(data.name+'   ·   Ambush')
@@ -184,13 +314,15 @@ function event(name,data){
       fx.burst(data.x,data.y+.1,data.z,0x9647ff,21,2.4,.42,-9)
       break
     case 'wave':
-      showWave(data)
+      $('#radio').textContent=''
+      showWave(data,run)
       audio.setBattle(true);audio.play('spawn')
-      if(data===1){fx.burst(0,1.4,-5,0xa456ff,70,6,.43,-5);fx.ring(0,0,-5,0x9752ff,7,.6)}
+      if(!run.realm&&data===1){fx.burst(0,1.4,-5,0xa456ff,70,6,.43,-5);fx.ring(0,0,-5,0x9752ff,7,.6)}
       orbit=0;followTime=0
       if(!input.mouseLook){
         pitch=.145
-        if(data>1)yaw=Math.atan2(p.x,p.z)
+        if(run.encounter)yaw=Math.atan2(p.x-run.encounter.x,p.z-run.encounter.z)
+        else if(data>1)yaw=Math.atan2(p.x,p.z)
       }
       break
     case 'swing':
@@ -252,7 +384,13 @@ function event(name,data){
     case 'pop':fx.burst(data.x,data.y,data.z,0xe54493);break
     case 'low': toast('Need '+run.cost+' MP');break
     case 'lock':
-      if(!data&&run.live.length===0)toast('No target in range')
+      if(!data&&run.live.length===0){
+        if(run.realm){
+          const goal=run.waypoint
+          yaw=Math.atan2(p.x-goal.x,p.z-goal.z)
+          pitch=run.onStairs?.3:.12;orbit=1.2
+        }else toast('No target in range')
+      }
       break
     case 'pickup':
       fx.burst(p.x,p.y+1,p.z,0x2beaff,45,3,.43,-5)
@@ -262,6 +400,11 @@ function event(name,data){
     case 'return':toast('Returned to safety');break
     case 'choice':case 'victory':case 'defeat':
       audio.setBattle(false);audio.play(name==='choice'?'upgrade':name)
+      if(name==='victory'&&run.realm){
+        journal.cleared=max(journal.cleared,run.realm)
+        journal.save=run.realm<5?{...new Campaign(run.realm+1,undefined,loadout(run)).save(),arriving:true}:null
+        persist()
+      }
       openMenu(name)
       break
     case 'gift': audio.play('upgrade');toast(data.name+'   ·   Power gained');break
@@ -287,7 +430,7 @@ function actors(dt){
   hero.root.rotation.y=p.yaw
   p.time=run.time
   hero.update(dt,p)
-  shade.position.set(p.x,ground(p.x,p.z)+.03,p.z)
+  shade.position.set(p.x,(run.realm?run.floor:ground(p.x,p.z))+.045,p.z)
   shade.material.opacity=max(.12,.95-(p.y-shade.position.y)*.25)
   shade.visible=shade.position.y>-1
   if(p.dodge&&dt>0)fx.burst(p.x,p.y+1,p.z,0x50cfff,4,1.75,.34,-1)
@@ -295,10 +438,11 @@ function actors(dt){
   for(const e of run.foes){
     let m=foeModels.get(e)
     if(!m){
-      const index=pool.findIndex(o=>o.kind===e.kind)
+      const skin=e.boss?run.realm:0
+      const index=pool.findIndex(o=>o.kind===e.kind&&o.skin===skin)
       if(index!==-1)m=pool.splice(index,1)[0]
       else {
-        m=createFoe(e.kind);m.kind=e.kind
+        m=createFoe(e.kind,skin);m.kind=e.kind;m.skin=skin
         m.ring=telegraph(scene);m.shadow=shadow(scene,e.r*1.35)
         scene.add(m.root)
       }
@@ -328,7 +472,7 @@ function actors(dt){
 function frameCamera(dt){
   const p=run.p
   const damp=k=>1-Math.exp(-dt*k)
-  const street=p.z>19.5
+  const street=!run.realm&&p.z>19.5
   battle+=((run.phase==='battle'?1:run.inStreet?.64:0)-battle)*damp(3.2)
   orbit-=dt;followTime-=dt
   const autoCamera=!input.mouseLook&&orbit<=0
@@ -340,10 +484,11 @@ function frameCamera(dt){
   if(input.mouseLook)steer=0
   if(steer>0){
     steer-=dt
-    yaw=approachAngle(yaw,0,damp(5))
+    const t=run.realm&&run.waypoint
+    yaw=approachAngle(yaw,t?Math.atan2(p.x-t.x,p.z-t.z):0,damp(5))
   }
   if(orbit<=0&&(!input.mouseLook||run.lock)){
-    const high=street&&p.y>1.3&&ground(p.x,p.z)>0
+    const high=run.realm?p.y>1:street&&p.y>1.3&&ground(p.x,p.z)>0
     const base=high?.34:street?.12:.16
     pitch+=(base-pitch)*damp(2)
   }
@@ -357,7 +502,7 @@ function frameCamera(dt){
   // Place the hero slightly left of the vanishing point until combat pulls back the camera.
   camera.position.set(camX+sin(yaw)*radius+cos(yaw)*right,camY+focus+dist*sin(tilt)+.28,camZ+cos(yaw)*radius-sin(yaw)*right)
   const anchor={x:camX,y:camY+1.25,z:camZ}
-  const wall=obstruction(anchor,camera.position,.21)
+  const wall=run.realm?1:obstruction(anchor,camera.position,.21)
   // Pull the camera inside a narrow alley, then ease it back out on exit.
   // Very close intervening walls are cut away by the facade shader.
   const allowed=max(.47,wall)
@@ -390,11 +535,13 @@ function animate(now){
   }
   frameCamera(dt)
   actors(step)
-  world(run.time,camera,run.phase,run.taken,run.eclipse,run.unlocked.has('veil'))
+  world(run.time,camera,run.phase,run.taken,run.eclipse,run.unlocked.has('veil'),run.realm)
+  signals(run,camera)
   inversion=min(1,max(0,inversion+(run.eclipse?1:-1)*step*1.12))
-  buildings.visible=inversion<1
-  city.update(step,run.time,camera,inversion,clearance)
-  eclipse(camera,run.time,inversion)
+  buildings.visible=!run.realm&&inversion<1
+  if(landscape)landscape.update(run.time,camera)
+  else city.update(step,run.time,camera,inversion,clearance)
+  eclipse(camera,run.time,run.realm?inversion*.67:inversion,run.encounter)
   fx.update(step,run.time,camera,run.p)
   drawHUD(run,camera,input)
   composer.render()

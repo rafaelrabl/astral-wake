@@ -153,7 +153,7 @@ export function createFx(scene,hero){
     }
     for (let i=0;i<dust.length;i++){
       const d=dust[i],t=time*.56+i
-      draw(d.x+Math.sin(t), (d.y+time*.21)%11,d.z+.6*Math.cos(t)+state.z,d.c,d.size,.35+1.9*Math.sin(t*1.76)**6)
+      draw(d.x+state.x+Math.sin(t), (d.y+time*.21)%11,d.z+.6*Math.cos(t)+state.z,d.c,d.size,.35+1.9*Math.sin(t*1.76)**6)
     }
     for(let i=particles.length-1;i>=0;i--){
       const p=particles[i], a=1-(p.age+=dt)/p.life

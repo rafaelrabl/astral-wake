@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Astral Wake — The Last Train",
+  "short_name": "Astral Wake",
+  "description": "A rooftop action RPG through a city of starlight and five lost worlds.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#111535",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/aw-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/aw-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/aw-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

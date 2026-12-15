@@ -1,15 +1,46 @@
 const bindings={
   KeyJ:'attack',KeyX:'attack',KeyK:'cast',KeyE:'cast',ShiftLeft:'dash',ShiftRight:'dash',
-  KeyL:'dash',Space:'jump',KeyQ:'lock',Tab:'lock'
+  KeyL:'dash',Space:'jump',KeyQ:'lock',Tab:'lock',KeyV:'burst'
 }
-const actions=['jump','dash','attack','cast','lock']
+const actions=['jump','dash','attack','cast','lock',null,null,'burst']
+const padBit=i=>1<<i
+function buttons(pad){
+  let state=0
+  for(let i=0;i<16;i++)if(pad.buttons[i]?.pressed)state|=padBit(i)
+  return state
+}
+function menuFocus(menu,direction){
+  const items=[...menu.querySelectorAll('button:not(:disabled)')].filter(el=>el.getClientRects().length)
+  if(!items.length)return
+  let i=items.indexOf(document.activeElement)
+  if(i<0)i=0
+  else if(direction)i=(i+direction+items.length)%items.length
+  const item=items[i]
+  if(item!==document.activeElement){
+    item.focus({preventScroll:true})
+    item.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  return item
+}
 export function inputManager(canvas, handlers) {
   const keys=new Set(),press=new Set(),held=new Set()
-  let drag,stick,stickX=0,stickZ=0,gamepad=[],touched=false
+  let drag,stick,stickX=0,stickZ=0,touched=false
   let mouseLook=false,mouseAttack=false
+  let padActive=false,padAttack=false,padId=-1,previous=0,menuDir=0,repeat=0
+  let tilted=false,waitForNeutral=false
   const touch=matchMedia('(pointer:coarse)').matches
   const joy=document.querySelector('#joystick')
+  const menu=document.querySelector('#menu')
   const btns=[...document.querySelectorAll('#skills button')]
+  function device(pad){
+    if(padActive===pad)return
+    padActive=pad
+    menu.classList.toggle('pad',pad)
+    if(pad&&mouseLook){
+      mouseLook=false
+      releaseMouse()
+    }
+  }
   function use(action){
     if(handlers.blocked())return
     press.add(action);held.add(action);touched=true
@@ -17,7 +48,9 @@ export function inputManager(canvas, handlers) {
   function release(action){held.delete(action)}
   function reset(){
     keys.clear();press.clear();held.clear()
-    mouseAttack=false
+    mouseAttack=padAttack=false
+    menuDir=repeat=0
+    waitForNeutral=tilted
     joy.hidden=true;stickX=stickZ=0;stick=drag=null
   }
   // Keep the player's choice across menus, but let the browser show the cursor
@@ -50,6 +83,7 @@ export function inputManager(canvas, handlers) {
   })
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey)return
+    device(false)
     handlers.unlock()
     if(!e.repeat&&handlers.command(e.code)){e.preventDefault();return}
     if(handlers.blocked())return
@@ -62,10 +96,13 @@ export function inputManager(canvas, handlers) {
     keys.delete(e.code)
     if(bindings[e.code])release(bindings[e.code])
   })
-  document.addEventListener('pointerdown',handlers.unlock)
+  document.addEventListener('pointerdown',()=>{
+    device(false)
+    handlers.unlock()
+  })
   window.addEventListener('blur',()=>{
     reset()
-    if(mouseLook&&!handlers.blocked())handlers.command('Escape')
+    if((mouseLook||padActive)&&!handlers.blocked())handlers.command('Escape')
   })
   for(const b of btns){
     b.addEventListener('pointerdown',e=>{
@@ -132,30 +169,80 @@ export function inputManager(canvas, handlers) {
   }
   canvas.addEventListener('pointerup',end)
   canvas.addEventListener('pointercancel',end)
+  function disconnect(){
+    if(padActive&&!handlers.blocked())handlers.command('Escape')
+    padId=-1;previous=0;padAttack=tilted=waitForNeutral=false
+    device(false)
+  }
+  function controller(){
+    let pads
+    try{pads=navigator.getGamepads?.()}catch{return}
+    if(!pads)return
+    if(pads[padId]?.connected)return pads[padId]
+    return pads.find(p=>p&&p.connected!==false)
+  }
+  function navigate(dt,edge,mask,lx,ly){
+    const screen=menu.dataset.screen
+    if((screen==='pause'||screen==='journey')&&(edge&(padBit(1)|padBit(9)))){
+      handlers.command('Escape')
+      return
+    }
+    // Both card rows and stacked menus follow their natural reading order.
+    const axis=Math.abs(lx)>Math.abs(ly)?lx:ly
+    const dir=mask&(padBit(12)|padBit(14))?-1:mask&(padBit(13)|padBit(15))?1:
+      tilted&&!waitForNeutral?Math.sign(axis):0
+    const move=dir&&(dir!==menuDir||(repeat-=dt)<=0)
+    if(move)repeat=dir===menuDir ? .16 : .4
+    menuDir=dir
+    if(move||edge||!document.activeElement?.matches('#menu button:enabled')){
+      const active=menuFocus(menu,move?dir:0)
+      if(edge&padBit(0))active?.click()
+    }
+  }
   const down=code=>keys.has(code)?1:0
   function read(dt,yaw){
     let x=down('KeyD')-down('KeyA')+stickX,z=down('KeyS')-down('KeyW')+stickZ
     let rx=down('ArrowRight')-down('ArrowLeft'),ry=down('ArrowDown')-down('ArrowUp')
-    const pad=navigator.getGamepads?.()[0]
+    const pad=controller()
     if(pad){
-      const axis=i=>Math.abs(pad.axes[i])>.17?pad.axes[i]:0
-      x+=axis(0);z+=axis(1);rx+=axis(2);ry+=axis(3)
-      for(const i of [0,1,2,3,4,5,9]){
-        const b=pad.buttons[i]?.pressed
-        if(b&&!gamepad[i]){
-          handlers.unlock()
-          if(i===9)handlers.command('Escape')
-          else if(handlers.blocked())handlers.command(['Enter','Escape','Digit1','Digit2','Digit3'][i])
-          else if(i===5)handlers.command('KeyR')
-          else use(actions[i])
-        }else if(!b&&gamepad[i])release(actions[i])
-        gamepad[i]=b
+      if(pad.index!==padId){
+        previous=0;padAttack=false;padId=pad.index
       }
-    }
+      const axis=i=>{
+        const n=pad.axes[i]||0
+        return Math.sign(n)*Math.max(0,Math.abs(n)-.17)/.83
+      }
+      const lx=axis(0),ly=axis(1),cx=axis(2),cy=axis(3)
+      tilted=Math.max(Math.abs(lx),Math.abs(ly))>.52
+      if(!tilted)waitForNeutral=false
+      // Remember presses across a pause, reward or story transition. Holding
+      // jump through a scene cut must never silently select the first item.
+      const mask=buttons(pad),edge=mask&~previous
+      previous=mask
+      if(!(mask&padBit(2)))padAttack=false
+      if(document.hasFocus()){
+        if(edge||lx||ly||cx||cy)device(true)
+        if(edge)handlers.unlock()
+        if(handlers.blocked()){
+          if(padActive)navigate(dt,edge,mask,lx,ly)
+        }else if(edge&padBit(9)){
+          handlers.command('Escape')
+        }else if(edge&padBit(8)){
+          handlers.command('KeyT')
+        }else{
+          x+=lx;z+=ly;rx+=cx;ry+=cy
+          if(edge&padBit(5))handlers.command('KeyR')
+          for(let i=0;i<actions.length;i++)if(actions[i]&&(edge&padBit(i))){
+            press.add(actions[i]);touched=true
+            if(i===2)padAttack=true
+          }
+        }
+      }
+    }else if(padId!==-1)disconnect()
     if(rx||ry)handlers.orbit(-rx*dt*2.7,ry*dt*1.35)
     const mag=Math.min(1,Math.hypot(x,z))
     if(mag>.1)touched=true
-    return {mag,direction:yaw+Math.atan2(-x,-z),hold:mouseAttack||held.has('attack'),press}
+    return {mag,direction:yaw+Math.atan2(-x,-z),hold:mouseAttack||padAttack||held.has('attack'),press}
   }
-  return {read,reset,releaseMouse,resume,touch,get mouseLook(){return mouseLook},get touched(){return touched}}
+  return {read,reset,releaseMouse,resume,touch,get pad(){return padActive},get mouseLook(){return mouseLook},get touched(){return touched}}
 }

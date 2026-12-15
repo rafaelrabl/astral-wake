@@ -4,11 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#111535">
-  <title>Astral Wake — Eclipse Square</title>
+  <meta name="description" content="Fight through five lost worlds, play as three heroes and find five tickets that change the ending. A free browser action RPG.">
+  <meta property="og:title" content="Astral Wake — The Last Train">
+  <meta property="og:description" content="The final boss was just the beginning. Board the last train and find five lost tickets.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://astral-wake.vercel.app/">
+  <meta property="og:image" content="https://astral-wake.vercel.app/last-train.jpg">
+  <meta property="og:image:alt" content="Lyra at the entrance to the crystal orchard beneath the golden moon">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Astral Wake — The Last Train</title>
   <link rel="icon" href="/star.svg">
 </head>
 <body>
-  <canvas id="game" aria-label="Astral Wake, a third-person action game in Eclipse Square"></canvas>
+  <canvas id="game" aria-label="Astral Wake, a third-person action RPG"></canvas>
   <div id="vignette"></div>
   <div id="flash"></div>
   <main id="hud">
@@ -24,6 +32,11 @@
       </svg>
       <div><h1></h1><div class="rule"></div><div id="goal"></div></div>
     </header>
+    <button id="line" aria-label="The Last Train · Route and characters">
+      <svg viewBox="0 0 28 20"><path d="M1 1H27V7a3 3 0 0 0 0 6V19H1V13a3 3 0 0 0 0-6Z M20 1v18 M8 10l4-5 4 5-4 5Z"/></svg>
+      <span>The Last Train</span><kbd>T</kbd>
+    </button>
+    <button id="map" aria-label="View route map" hidden><canvas width="360" height="360"></canvas></button>
     <nav>
       <div id="shards" title="Star shards • Each one grants +5 max HP"><svg viewBox="0 0 24 35"><path fill="#078fc7" stroke="#d7ffff" stroke-width="1.2" d="M12 1 22 14 12 34 2 14Z"/><path fill="#78fbff" d="M12 1 15 14 12 34 2 14Z"/><path fill="#e1feff" d="M12 1 10 14 2 14Z"/><path fill="#3fd7f9" d="M15 14 22 14 12 1Z"/></svg><span id="shard-count">0</span><span class="max"></span></div>
       <button id="sound" aria-label="Mute audio" title="Toggle sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path id="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path id="mute" d="m16 9 6 6m0-6-6 6"/></svg></button>
@@ -75,14 +88,19 @@
         <div><svg viewBox="0 0 48 48"><path d="m16 27 17-20 11-3-3 11-20 17Zm-7-7 6 2 12 12 2 6-8-4-8-8Zm7 14-8 9-4-4 9-8Z" fill="currentColor"/><path d="M19 29 42 6" stroke="#a9642b" stroke-width="1.6"/><path d="M9 11 11 7l1 4 4 2-4 1-1 5-2-5-4-1Zm26 21 1-5 2 5 4 1-4 2-2 4-1-4-5-2Z" fill="currentColor"/></svg></div>
         <span>Attack</span><kbd>J</kbd>
       </button>
+      <button data-action="burst" title="Burst · Land hits to charge (V)">
+        <div><svg viewBox="0 0 48 48"><path d="M24 0 29 16 42 5 33 19 48 24 33 29 42 43 29 32 24 48 19 32 6 43 15 29 0 24 15 19 6 5 19 16Z" fill="currentColor"/><path d="M24 14 29 24 24 34 19 24Z" fill="#362554"/></svg></div>
+        <span>Burst</span><kbd>V</kbd>
+      </button>
     </aside>
     <div id="tip">
-      <span><kbd>WASD</kbd> Move</span><span><svg viewBox="0 0 20 24"><rect x="3" y="2" width="14" height="20" rx="7"/><path d="M10 6v4"/></svg><span id="look-help">Click once to look</span></span>
+      <span><kbd id="move-key">WASD</kbd> Move</span><span><svg viewBox="0 0 20 24"><rect x="3" y="2" width="14" height="20" rx="7"/><path d="M10 6v4"/></svg><span id="look-help">Click once to look</span></span>
       <span class="jump-note"><kbd>Space × 2</kbd> Jump onto gold-edged canopies</span>
     </div>
     <div id="touch-help" hidden>Drag left to move · Drag right to look<span class="jump-note">Tap Jump twice to reach gold-edged canopies</span></div>
     <div id="joystick" hidden><i></i></div>
     <div id="banner" aria-live="polite"></div>
+    <div id="radio" aria-live="polite"></div>
     <div id="toast" aria-live="polite"></div>
   </main>
   <div id="overlay" hidden><section id="menu" role="dialog" aria-modal="true" aria-labelledby="menu-title"></section></div>

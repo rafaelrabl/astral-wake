@@ -89,13 +89,14 @@ export function createEclipse(scene) {
   dome.renderOrder=-18
   dome.visible=false
   scene.add(dome)
-  return function update(camera,time,amount) {
+  return function update(camera,time,amount,center) {
     dome.visible=amount>0
     if(!dome.visible) return
     material.uniforms.uTime.value=time
     material.uniforms.uAmount.value=Math.min(1,amount)
     // The camera can back out past the curb during an aerial combo.
     // Keep it and its mirror inside the vault even on the outermost edge.
-    dome.scale.setScalar(Math.max(1,(camera.position.length()+2.1)/24))
+    dome.position.set(center?.x||0,0,center?.z||0)
+    dome.scale.setScalar(Math.max(1,(camera.position.distanceTo(dome.position)+2.1)/24))
   }
 }

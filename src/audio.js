@@ -32,7 +32,7 @@ const hz = note => 440 * 2 ** ((note-69)/12)
 
 export function createAudio() {
   let ctx, output, score, strings, bell, harp, soundscape, timer, tick=0, next=0
-  let muted=false, battle=false, tension=0
+  let muted=false, battle=false, tension=0,realm=0
   const samples = new Map(), last = new Map()
   const sounds = new Map()
 
@@ -97,9 +97,11 @@ export function createAudio() {
 
   function measure(at,n) {
     const step = n%12
-    const [bass,chord,tune] = harmony[Math.floor(n/12)%harmony.length]
+    const [root,notes,tune] = harmony[(Math.floor(n/12)+realm*4)%harmony.length]
+    const shift=[0,-2,3,5,1,-5][realm]
+    const bass=root+shift,chord=notes.map(value=>value+shift)
     const b = tension
-    const length=.209-b*.089
+    const length=.209-b*.089+[0,.012,.002,-.009,.019,-.016][realm]
     const span=length*12
     if (!step) {
       tone(at,hz(bass),span+1.5,.106+b*.044,strings,.245,span*.684,-.12)
@@ -117,7 +119,12 @@ export function createAudio() {
       tone(at,hz(note),1.46,.036,harp,.009,0,-.38)
       if (step===10) chime(at,note+12,.013,.53)
     }
-    for (const [when,note,count] of tune) {
+    if(realm&&step%3===realm%3){
+      const high=chord[(Math.floor(n/3)+realm)%chord.length]+12
+      tone(at,hz(high),1.02,.024,realm%2?bell:harp,.011,.04,Math.sin(n)*.75)
+    }
+    for (const [when,key,count] of tune) {
+      const note=key+shift
       if (when!==step) continue
       chime(at,note-12,.075-.038*b)
       chime(at,note,.016+.022*b)
@@ -253,6 +260,7 @@ export function createAudio() {
 
   return {
     unlock, play, setMuted,
+    setRealm(value){realm=value},
     setBattle(value) { battle=!!value },
     dispose() { clearInterval(timer); ctx?.close() },
   }

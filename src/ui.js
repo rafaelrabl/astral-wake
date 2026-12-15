@@ -1,5 +1,9 @@
 import {Vector3} from 'three'
-import {blades,upgrades} from './run.js'
+import {blades,upgrades,talents} from './run.js'
+import {cast as heroes,roman} from './line.js'
+import {hazards} from './campaign.js'
+import {journal} from './progress.js'
+import {railMenu,chart} from './timetable.js'
 import {shards} from './world.js'
 const $=s=>document.querySelector(s)
 const proj=new Vector3()
@@ -9,6 +13,9 @@ const waypoint=$('#waypoint'),tags=$('#tags'),health=$('#health'),capacity=$('#c
 const boss=$('#boss'),bossBar=$('.bossbar i'),chain=$('#chain'),tip=$('#tip'),touchHelp=$('#touch-help')
 const lookHelp=$('#look-help')
 const bladeButton=$('#blade'),area=$('header h1'),shardCount=$('#shard-count'),cast=$('[data-action=cast]')
+const line=$('#line'),map=$('#map'),plan=map.querySelector('canvas'),burst=$('[data-action=burst]')
+const keyboards={attack:'J',cast:'K',jump:'Space',dash:'Shift',burst:'V'}
+const controller={attack:'X',cast:'Y',jump:'A',dash:'B',burst:'RT'}
 const unlockedBy={ember:'Clear the first patrol',veil:'Find the rooftop cache'}
 const artwork={
   tide:`<path fill="currentColor" d="M40 1 47 15 43 23 43 51H36V17Z M44 10 57 13 54 18 61 19 52 24 43 21Z"/>
@@ -49,7 +56,11 @@ function notify(id,text,duration){
   el.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.8},{opacity:0}],{duration})
   timers[id]=setTimeout(()=>{el.textContent=''},duration-10)
 }
-export function showWave(wave){notify('#banner',wave===3?'Final wave':'Wave 0'+wave,1550)}
+export function showWave(wave,run){
+  const text=run.realm?(wave===1?(hazards[run.hazard]||run.title):'Wave 0'+wave):wave===3?'Final wave':'Wave 0'+wave
+  notify('#banner',text,1550)
+}
+export function callout(who,text){notify('#radio',who+'  /  '+text,6600)}
 export function toast(t){notify('#toast',t,1750)}
 export function hurtFlash(){
   const el=$('#flash')
@@ -80,7 +91,7 @@ export function makeTag(){
   tags.append(el,edge)
   return {
     update(camera,e,lock){
-      const v=project(camera,e.x,e.y+(e.boss?3.9:e.imp?1.64:2.16),e.z)
+      const v=project(camera,e.x,e.y+(e.tagHeight??(e.boss?3.9:e.imp?1.64:2.16)),e.z)
       const off=v.z>1||Math.abs(v.x)>.95||Math.abs(v.y)>.94
       edge.hidden=!off||!e.hp
       el.hidden=off||!e.hp||e.boss&&!lock
@@ -135,10 +146,27 @@ export function drawHUD(run,camera,input){
   const p=run.p,explore=run.phase==='explore'
   const alive=run.live
   set(area,run.area)
-  if(explore)set(goal,run.objective)
+  if(explore||run.realm)set(goal,run.objective)
   else if(run.phase==='free')set(goal,run.taken.size===shards.length?'All star shards recovered':'Rift sealed  ·  Find the star shards')
   else if(run.wave)set(goal,'Wave '+run.wave+' / 3   ·   '+alive.length+' remaining')
-  set(shardCount,run.taken.size)
+  $('#shards').classList.toggle('tickets',!!run.realm)
+  set(shardCount,run.realm?journal.tickets.length:run.taken.size)
+  set($('#shards .max'),'/ '+(run.realm?5:shards.length))
+  $('#shards').title=run.realm?'Lost tickets · Find all five':'Star shards · Each grants +5 max HP'
+  line.hidden=run.inStreet||(!explore&&run.phase!=='free')
+  set(line.querySelector('span'),run.realm?'Route  '+roman[run.realm]+'  ·  '+run.cleared.size+'/5':journal.save?'Continue journey':'The Last Train')
+  set(line.querySelector('kbd'),input.pad?'Select':'T')
+  map.hidden=!run.realm||!explore
+  if(!map.hidden)chart(plan,run,camera.rotation.y)
+  const info=heroes.find(c=>c.id===run.hero)
+  const charge=Math.floor(run.charge)
+  if(burst.dataset.charge!==String(charge)||burst.dataset.hero!==run.hero){
+    burst.dataset.charge=charge;burst.dataset.hero=run.hero
+    set(burst.querySelector('span'),charge===100?info.power:'Burst '+charge+'%')
+    burst.style.setProperty('--charge',charge+'%')
+    burst.title=info.power+' · '+info.trait
+    burst.classList.toggle('ready',charge===100)
+  }
   updateBlade(p,run.unlocked)
   const castTitle='Starfall (K or right click) • '+run.cost+' MP'
   if(cast.title!==castTitle)cast.title=castTitle
@@ -147,17 +175,21 @@ export function drawHUD(run,camera,input){
   set(mp,Math.floor(p.mp));bar.style.transform='scaleX('+p.mp/60+')'
   const warden=alive.find(e=>e.boss)
   boss.hidden=!warden
+  if(warden)set(boss.firstElementChild,run.map?.boss||'Vesper, the Hollow Crown')
   if(warden)bossBar.style.transform='scaleX('+warden.hp/warden.max+')'
   chain.hidden=run.chain<2
   if(!chain.hidden)set(chain.firstChild,run.chain)
   for(const b of controls){
     const a=b.dataset.action
+    set(b.querySelector('kbd'),(input.pad?controller:keyboards)[a])
     b.classList.toggle('active',!!({attack:p.attack,cast:p.cast,dash:p.dodge,jump:p.airborne})[a])
     b.classList.toggle('cool',a==='cast'&&(p.mp<run.cost||p.castCd>0)||a==='dash'&&p.dashCd>0)
   }
-  tip.hidden=input.touch
-  set(lookHelp,input.mouseLook?'Move to look · C for cursor':'Click once to look')
-  touchHelp.hidden=!input.touch
+  set(bladeButton.querySelector('kbd'),input.pad?'RB':'R')
+  set($('#move-key'),input.pad?'LS':'WASD')
+  tip.hidden=(input.touch&&!input.pad)||!!run.realm
+  set(lookHelp,input.pad?'Right stick to look':input.mouseLook?'Move to look · C for cursor':'Click once to look')
+  touchHelp.hidden=!input.touch||input.pad||!!run.realm
   const alpha=input.touched&&run.time>6||!explore||run.inStreet?'0':'1'
   tip.style.opacity=touchHelp.style.opacity=alpha
   trackGoal(run,camera)
@@ -176,28 +208,28 @@ function arsenal(run) {
   }).join('')
 }
 
-function pauseScreen(run){
+function pauseScreen(run,input){
   const touch=matchMedia('(pointer:coarse)').matches
   const triple=run.gifts.has('wings')
-  const rows=touch
-    ?[['Left','Drag to move'],['Right','Drag to look'],['Attack','Hold to chain'],['Jump',triple?'Tap three times':'Tap twice'],['Starfall',run.cost+' MP'],['Blade','Tap to switch']]
-    :[['WASD','Move'],['Mouse','Look around'],['Click','Enable look'],['C','Toggle cursor'],['J / LMB','Hold to chain'],['K / RMB','Starfall · '+run.cost+' MP'],['Shift','Dodge'],['Space',triple?'Triple jump':'Double jump'],['Q','Lock on / off'],['R','Switch blade']]
-  const powers=upgrades.filter(u=>run.gifts.has(u.id))
+  const rows=input.pad?[['LS','Move'],['RS','Look'],['X','Hold to chain'],['Y','Starfall'],['A','Jump'],['B','Dodge'],['LB','Lock on'],['RB','Switch blade'],['RT','Burst'],['Select','Route map'],['D-pad','Navigate'],['Start','Pause']]:touch
+    ?[['Left','Drag to move'],['Right','Drag to look'],['Attack','Hold to chain'],['Jump',triple?'Tap three times':'Tap twice'],['Starfall',run.cost+' MP'],['Blade','Tap to switch'],['Burst','Use at 100%'],['Ticket','Route map']]
+    :[['WASD','Move'],['Mouse','Look around'],['Click','Enable look'],['C','Toggle cursor'],['J / LMB','Hold to chain'],['K / RMB','Starfall · '+run.cost+' MP'],['Shift','Dodge'],['Space',triple?'Triple jump':'Double jump'],['Q','Lock on / off'],['R','Switch blade'],['V','Burst'],['T','Route map']]
+  const powers=[...upgrades,...talents].filter(u=>run.gifts.has(u.id))
   const perks=powers.length
     ?powers.map(u=>`<span title="${u.desc}">${u.name}</span>`).join('')
     :'<p>Clear patrols and waves to gain powers.</p>'
   const district=run.p.z>19.5&&!run.wave
-  const route=district?'<button data-op="square">Skip to square</button>':'<button data-op="restart">Restart square</button>'
-  const advice=district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
+  const route=run.realm?'<button data-op="home">Back to city</button>':district?'<button data-op="square">Skip to square</button>':'<button data-op="restart">Restart square</button>'
+  const advice=run.realm?(run.hazardTip||'Land hits to charge your burst. Use it to clear incoming shots.'):district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
   return `<div class="pause-head">
     ${$('.crest').outerHTML}
     <div><div class="eyebrow">${run.area}</div><h2 id="menu-title">Paused</h2></div>
     <div class="stats">
-      <span><b>${run.taken.size} / ${shards.length}</b> Star shards</span>
+      <span><b>${run.realm?journal.tickets.length+' / 5':run.taken.size+' / '+shards.length}</b> ${run.realm?'Tickets':'Star shards'}</span>
       <span><b>${run.kills}</b> Defeated</span>
       <span><b>${run.best}</b> Best chain</span>
     </div>
-    <button class="primary" data-op="resume">Resume${touch?'':'<kbd>Esc</kbd>'}</button>
+    <button class="primary" data-op="resume">Resume${input.pad?'<kbd>Start</kbd>':touch?'':'<kbd>Esc</kbd>'}</button>
   </div>
   <div class="pause-main">
     <section class="arsenal">
@@ -210,19 +242,24 @@ function pauseScreen(run){
       <h3>Powers</h3><div class="perks">${perks}</div>
     </section>
   </div>
-  <div class="pause-foot"><p>${advice}</p>${route}<button data-op="explore">New run</button></div>`
+  <div class="pause-foot"><p>${advice}</p><button data-op="journey">${run.realm?'Map & characters':'The Last Train'}</button>${route}${run.realm?'':'<button data-op="explore">New run</button>'}</div>`
 }
 export function closeMenu(){overlay.hidden=true;menu.innerHTML=''}
-export function showMenu(type,run,click,sound){
+export function showMenu(type,run,click,sound,input){
   menu.dataset.screen=type
   const actions=(a,b)=>'<div class="actions"><button class="primary" data-op="'+a[0]+'">'+a[1]+'</button><button data-op="'+b[0]+'">'+b[1]+'</button></div>'
   const newRun=['explore','New run']
-  const pills=run.gifts.size?'<p class="details">'+upgrades.filter(u=>run.gifts.has(u.id)).map(u=>u.name).join(' · ')+'</p>':''
+  const pills=run.gifts.size?'<p class="details">'+[...upgrades,...talents].filter(u=>run.gifts.has(u.id)).map(u=>u.name).join(' · ')+'</p>':''
   const title=(k,t)=>'<div class="eyebrow">'+k+'</div><h2 id="menu-title">'+t+'</h2>'
-  if(type==='pause'){
-    menu.innerHTML=pauseScreen(run)
+  const rail=railMenu(type,run)
+  menu.classList.toggle('rail',!!rail)
+  if(rail){
+    menu.innerHTML=rail
+    if($('#atlas'))chart($('#atlas'),run,run.p.yaw)
+  }else if(type==='pause'){
+    menu.innerHTML=pauseScreen(run,input)
   }else if(type==='choice'){
-    const milestone=run.streetChoice?(run.p.y>6?'Sentries defeated':'Street cleared'):'Wave 0'+run.wave+' complete'
+    const milestone=run.realm?run.map.courts[run.checkpoint].name+'  ·  Signal lit':run.streetChoice?(run.p.y>6?'Sentries defeated':'Street cleared'):'Wave 0'+run.wave+' complete'
     menu.innerHTML=title(milestone,'Choose a power')+'<p>Recover 35 HP and all MP.</p><div class="choices">'+run.options.map((o,i)=>{
       const icon=$('[data-action='+o.icon+'] svg').outerHTML
       return '<button data-op="'+i+'">'+icon+'<h3>'+o.name+'</h3><p>'+o.desc+'</p><kbd>'+(i+1)+'</kbd></button>'
@@ -233,7 +270,7 @@ export function showMenu(type,run,click,sound){
     menu.innerHTML=title(win?'Eclipse Square':run.area,win?'Rift sealed':'Fallen')+
       '<p>'+run.kills+' defeated &nbsp; · &nbsp; '+run.best+' best chain &nbsp; · &nbsp; '+run.taken.size+'/'+shards.length+' shards</p>'+
       '<p class="details">Combat time &nbsp; '+Math.floor(run.elapsed/60)+':'+String(Math.floor(run.elapsed%60)).padStart(2,'0')+'</p>'+pills+
-      actions(win?['free','Explore the city']:retry,newRun)
+      (win?'<p class="train-call">A train whistle sounds beneath the square.</p><div class="actions"><button class="primary" data-op="'+(journal.save?'continue':'board')+'">'+(journal.save?'Continue journey':'Board the last train')+'</button><button data-op="free">Explore the city</button><button data-op="explore">New run</button></div>':actions(retry,newRun))
   }
   overlay.hidden=false
   overlay.scrollTop=0

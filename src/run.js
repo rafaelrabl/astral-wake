@@ -1,4 +1,5 @@
 import {shards, seal, ground, approachAngle} from './world.js'
+import {eliteAI,incoming,tuneEnemy} from './elite.js'
 import {chaseTarget} from './chase.js'
 import {cache, entrance, patrols, streetWalls, obstruction, watch} from './district.js'
 
@@ -8,7 +9,7 @@ export const blades=[
   {id:'veil',name:'Nightfall',color:'#d2a3ff',desc:'Slash 20% faster and deal 50% more damage in the air.'},
 ]
 function visible(a,b){
-  if(a.z<18&&b.z<18)return true
+  if(a.realm||b.realm||(a.z<18&&b.z<18))return true
   return obstruction({x:a.x,y:(a.y||0)+1,z:a.z},{x:b.x,y:(b.y||0)+1,z:b.z})===1
 }
 const {cos,sin,hypot,atan2,min,max,abs}=Math
@@ -25,11 +26,26 @@ export const upgrades=[
   {id:'harvest',name:'Soul Bloom',desc:'Each enemy defeated restores 12 HP and 10 MP.',icon:'dash'},
   {id:'nova',name:'Supernova',desc:'Finishers reach twice as far and deal 50% more damage.',icon:'attack'},
 ]
+export const talents=[
+  {id:'comet',name:'Afterglow',desc:'Build your burst 40% faster on every hit.',icon:'burst'},
+  {id:'ward',name:'Safe Passage',desc:'Gain two seconds of protection after a burst.',icon:'burst'},
+  {id:'spark',name:'White Noise',desc:'Perfect dodges charge half your burst and heal 10 HP.',icon:'dash'},
+  {id:'well',name:'Second Wind',desc:'Once per fight, survive a fatal hit and recover 40 HP.',icon:'jump'},
+  {id:'dawn',name:'First Light',desc:'Deal 50% more damage to enemies above 80% HP.',icon:'attack'},
+  {id:'dusk',name:'Lights Out',desc:'Deal 40% more damage below 40% HP.',icon:'attack'},
+  {id:'prism',name:'Prism',desc:'Burst reaches every enemy in the fight.',icon:'burst'},
+  {id:'tempo',name:'Quickstep',desc:'Dash farther. Run 18% faster on the ground.',icon:'dash'},
+  {id:'coda',name:'Coda',desc:'Every twelfth hit deals 80 bonus damage.',icon:'attack'},
+  {id:'lull',name:'Still Water',desc:'Take 40% less damage while casting or airborne.',icon:'cast'},
+  {id:'hush',name:'Hush',desc:'A perfect dodge clears all incoming shots.',icon:'dash'},
+  {id:'ion',name:'Ion Trail',desc:'Casting Starfall now charges 12% of your burst.',icon:'cast'}
+]
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 const bearing=(a,b)=>atan2(a.x-b.x,a.z-b.z)
-function constrain(o,r){
-  const n=hypot(o.x,o.z)
-  if(n>r){o.x*=r/n;o.z*=r/n}
+function constrain(o,r,center){
+  const x=center?.x||0,z=center?.z||0
+  const n=hypot(o.x-x,o.z-z)
+  if(n>r){o.x=x+(o.x-x)*r/n;o.z=z+(o.z-z)*r/n}
 }
 function separate(a,b,d){
   const l=distance(a,b)
@@ -46,6 +62,7 @@ function go(o,yaw,d){o.x-=sin(yaw)*d;o.z-=cos(yaw)*d}
 
 export class Run {
   constructor(colliders=[],emit=()=>{},start=entrance){
+    this.realm=0;this.hero='riven';this.charge=0;this.revived=false
     this.colliders=colliders
     this.emit=emit
     this.p={...start,blade:'tide',yaw:0,vx:0,vz:0,vy:0,airborne:false,jumps:0,speed:0,
@@ -121,7 +138,8 @@ export class Run {
     const hp=boss?780:imp?76:86
     const e={id:this.id++,kind,x,z,y:this.patrol?.y||0,hp,max:hp,boss,imp,yaw:0,speed:0,hit:0,
       vx:0,vz:0,cd:.22+this.id%4*.21,turn:this.id%2?1:-1,step:0,r:boss?1.02:imp?.5:.58}
-    if(!this.inStreet)constrain(e,14.7)
+    if(this.realm)tuneEnemy(e,this.realm)
+    if(!this.inStreet)constrain(e,14.7,this.encounter)
     else streetWalls(e,e.y,e.r)
     e.yaw=bearing(e,this.p)
     mode(e,'spawn',.65)
@@ -231,15 +249,22 @@ export class Run {
   }
   offer(){
     this.phase='choice'
-    const available=upgrades.filter(u=>!this.gifts.has(u.id))
+    const available=(this.realm?[...upgrades,...talents]:upgrades).filter(u=>!this.gifts.has(u.id))
     this.options=[]
-    for(let i=0;i<3;i++)this.options.push(available.splice(Math.floor(Math.random()*available.length),1)[0])
+    for(let i=0;i<3&&available.length;i++)this.options.push(available.splice(Math.floor(Math.random()*available.length),1)[0])
     this.emit('choice',this.options)
   }
   damage(e,amount,force,magic=false){
     if(!e.hp || e.mode==='spawn'&&e.progress<.31)return
-    amount=Math.round(amount)
     if(e.boss && e.shield>0)return
+    if(e.realm){
+      if(this.gifts.has('dawn')&&e.hp>e.max*.8)amount*=1.5
+      if(this.gifts.has('dusk')&&this.p.hp<this.p.max*.4)amount*=1.4
+      if(this.gifts.has('coda')&&(this.hits+1)%12===0)amount+=80
+      amount=incoming(e,amount,force,magic,this.p)
+    }
+    amount=Math.round(amount)
+    if(!this.bursting)this.charge=min(100,this.charge+(this.hero==='riven'?5:4)*(this.gifts.has('comet')?1.4:1))
     e.hp=max(0,e.hp-amount);e.hit=1
     if(e.boss && !this.eclipse && e.hp<=e.max*.5){
       this.eclipse=true
@@ -265,7 +290,7 @@ export class Run {
       }
       this.kills++;this.emit('kill',e)
       if(this.lock===e)this.lock=this.nearest()
-    }else if(!e.boss && e.mode!=='strike' && (e.mode!=='windup'||force>6)){
+    }else if(!e.boss && !e.armored && e.mode!=='strike' && (e.mode!=='windup'||force>6)){
       mode(e,'hurt',.25)
     }
   }
@@ -273,10 +298,16 @@ export class Run {
     const p=this.p
     if(p.inv>0||p.dead){
       if(p.dodge&&p.dodge<.54&&!p.perfect) {
-        p.perfect=true;p.mp=min(60,p.mp+15);this.emit('perfect')
+        p.perfect=true;p.mp=min(60,p.mp+15)
+        if(this.gifts.has('spark')){this.charge=min(100,this.charge+50);p.hp=min(p.max,p.hp+10)}
+        if(this.gifts.has('hush'))this.orbs.length=0
+        this.emit('perfect')
       }
       return
     }
+    if(this.secondChance)amount*=.80
+    if(this.hero==='orrin')amount*=.8
+    if(this.gifts.has('lull')&&(p.cast||p.airborne))amount*=.6
     amount=Math.round(amount*(this.gifts.has('guard')?.75:1))
     p.hp=max(0,p.hp-amount)
     p.hit=1;p.inv=.84
@@ -284,6 +315,9 @@ export class Run {
     p.vx-=sin(angle)*10
     p.vz-=cos(angle)*10
     this.emit('hurt',amount)
+    if(!p.hp&&!this.revived&&this.gifts.has('well')){
+      p.hp=40;p.inv=1.5;this.revived=true;this.emit('revive')
+    }
     if(!p.hp){
       p.attack=p.dodge=p.cast=0;p.dead=true
       this.phase='dying';this.clearTime=.93
@@ -303,12 +337,29 @@ export class Run {
     this.emit('beam',target)
     const boost=this.gifts.has('storm')
     for(const e of this.live)if(distance(e,target)<(boost?6.6:4.7)&&visible(target,e)){
-      this.damage(e,(boost?88:44)*(echo?.5:1),8,true)
+      this.damage(e,(boost?88:44)*(echo?.5:1)*(this.hero==='lyra'?1.45:1),8,true)
     }
     if(!echo&&this.gifts.has('echo'))this.comet={x:target.x,z:target.z,t:.4}
   }
+  burst(){
+    if(this.charge<100){this.emit('charging');return}
+    const p=this.p
+    this.charge=0;this.bursting=true
+    const [range,power]=this.hero==='lyra'?[15,135]:this.hero==='orrin'?[9,300]:[12,180]
+    const radius=this.gifts.has('prism')?40:range
+    p.inv=max(p.inv,this.gifts.has('ward')?2:.72)
+    if(this.hero==='lyra')p.hp=min(p.max,p.hp+26)
+    this.orbs.length=0
+    this.emit('burst',radius)
+    for(const e of this.live)if(distance(p,e)<radius&&visible(p,e)){
+      this.emit('beam',e)
+      this.damage(e,power,12,true)
+    }
+    this.bursting=false
+  }
   fight(dt,input,yaw){
     const p=this.p
+    if(input.press.has('burst'))this.burst()
     if(this.comet&&(this.comet.t-=dt)<=0){this.meteor(this.comet,true);this.comet=null}
     if(this.lock&&!visible(p,this.lock))this.lock=null
     if(input.press.has('attack'))this.meleeBuffer=.24
@@ -331,7 +382,7 @@ export class Run {
     }
     if(p.dodge){
       p.dodge+=dt/.34
-      go(p,p.yaw,dt*(18-12*p.dodge))
+      go(p,p.yaw,dt*(18-12*p.dodge)*(this.gifts.has('tempo')?1.24:1))
       if(p.dodge>=1)p.dodge=0
       return
     }
@@ -343,6 +394,7 @@ export class Run {
       if(p.mp<this.cost)this.emit('low')
       else{
         p.cast=.001;p.attack=0;p.castCd=.94;p.mp-=this.cost
+        if(this.gifts.has('ion'))this.charge=min(100,this.charge+12)
         this.focus=this.nearest(18)
         if(this.focus)p.yaw=bearing(p,this.focus)
         this.emit('cast')
@@ -402,7 +454,7 @@ export class Run {
     const onDeck=this.patrol===watch&&!p.airborne
     this.fight(dt,input,yaw)
     const damp=1-Math.exp(-dt*(p.airborne?8:17))
-    const speed=(p.dodge?0:p.attack||p.cast?1.55:7.8)*input.mag
+    const speed=(p.dodge?0:p.attack||p.cast?1.55:!p.airborne&&this.gifts.has('tempo')?9.2:7.8)*input.mag
     p.vx+=(-sin(input.direction)*speed-p.vx)*damp
     p.vz+=(-cos(input.direction)*speed-p.vz)*damp
     p.x+=dt*p.vx;p.z+=dt*p.vz
@@ -415,6 +467,11 @@ export class Run {
     p.vy-=24*dt
     const old=p.y
     p.y+=dt*p.vy
+    if(this.realm){
+      if(this.encounter)constrain(p,18.75,this.encounter)
+      this.travel(old)
+      return
+    }
     if(!this.eclipse)for(const c of this.colliders)if(p.y<(c.h??1.1))separate(p,c,c.r+.31)
     if(this.phase==='battle')constrain(p,18.75)
     else if((p.z>=19.8&&abs(p.x)<3.1)||p.z>20.2){
@@ -455,6 +512,16 @@ export class Run {
     const d=distance(p,e),a=bearing(e,p)
     e.speed=0
     if(!e.hp)return
+    if(!eliteAI(this,e,dt))this.standardEnemy(e,dt,p,d,a)
+    for(const other of this.foes)if(other!==e&&other.hp)separate(e,other,e.r+other.r)
+    if(!this.eclipse)for(const c of this.colliders)separate(e,c,e.r+c.r)
+    if(abs(p.y-e.y)<1.5)separate(e,p,e.r+.42)
+    if(this.patrol===watch){
+      e.x=max(-11.3,min(-4.7,e.x));e.z=max(42.7,min(50.3,e.z))
+    }else if(this.inStreet)streetWalls(e,0,e.r)
+    else constrain(e,17.4,this.encounter)
+  }
+  standardEnemy(e,dt,p,d,a){
     if(e.mode==='move'||e.mode==='idle'){
       const melee=e.imp||e.boss
       const reach=e.boss?3.6:e.imp?2.05:12
@@ -518,13 +585,6 @@ export class Run {
       if(e.mode==='recover')e.cd=e.boss?.59:e.imp?.95:1.52
       mode(e,'move',1)
     }
-    for(const other of this.foes)if(other!==e&&other.hp)separate(e,other,e.r+other.r)
-    if(!this.eclipse)for(const c of this.colliders)separate(e,c,e.r+c.r)
-    if(abs(p.y-e.y)<1.5)separate(e,p,e.r+.42)
-    if(this.patrol===watch){
-      e.x=max(-11.3,min(-4.7,e.x));e.z=max(42.7,min(50.3,e.z))
-    }else if(this.inStreet)streetWalls(e,0,e.r)
-    else constrain(e,17.4)
   }
   step(dt,input,yaw){
     if(this.paused)return

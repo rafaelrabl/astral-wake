@@ -2,7 +2,7 @@ import * as T from 'three'
 
 const PI = Math.PI
 const TAU = 2 * PI
-const { sin, cos } = Math
+const { sin, cos, atan2 } = Math
 const sides = [-1, 1]
 const clamp = x => Math.max(0, Math.min(1, x))
 function smooth(x) {
@@ -67,6 +67,7 @@ const stone = new T.OctahedronGeometry(1)
 const color = new T.Color(), mat = new T.Matrix4(), norm = new T.Matrix3()
 const q = new T.Quaternion(), p = new T.Vector3(), scl = new T.Vector3()
 class Sculpt {
+  constructor(palette){this.palette=palette}
   vertices = []
   normals = []
   colors = []
@@ -77,7 +78,7 @@ class Sculpt {
     mat.compose(p.set(x, y, z), q.setFromEuler(new T.Euler(rx, ry, rz)), scl.set(a, b, c))
     norm.getNormalMatrix(mat)
     const offset = this.vertices.length / 3
-    color.set(tint)
+    color.set(this.palette?.get(tint)??tint)
     const { position, normal } = geo.attributes
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i).applyMatrix4(mat)
@@ -279,7 +280,7 @@ function wisp(part) {
   })
 }
 
-function warden(part) {
+function warden(part,realm) {
   part('body','root',0,2.035,0,b => {
     b.ell(ink,0,-.139,0,.396,.692,.297)
     b.ell(ivory,0,.313,0,.566,.461,.328)
@@ -343,6 +344,7 @@ function warden(part) {
     b.gem(rose,0,.29,-.446,.048,.161,.044,1)
   })
   part('halo','body',0,.909,.314,b => {
+    if(realm)return crown(b,realm)
     b.ring(chrome,0,0,0,.845,.026,.55)
     b.ring(rose,0,0,0,.926,.011,1)
     for (let k=0;k<12;k++) {
@@ -391,6 +393,7 @@ function warden(part) {
         [s*.164,-1.361,-.341]],0,4)
     })
     part('wing'+s,'body',s*.362,.291,.329,b => {
+      if(realm)return mantle(b,realm,s)
       // Splayed blades on a hinged central pin. Their shared vanishing
       // point makes a legible fan even from the far side of the arena.
       for (let k=0;k<6;k++) {
@@ -436,7 +439,7 @@ function warden(part) {
       }
     })
   }
-  part('blade','hand1',0,-.565,-.046,b => {
+  const weapon=b=>{
     b.sweep(chrome,[[0,0,-.552,.054],[0,0,.424,.054]])
     b.gem(chrome,0,0,.445,.087,.119,.164,.27)
     for (const s of sides) {
@@ -449,7 +452,10 @@ function warden(part) {
     b.gem(carbon,0,0,-1.446,.204,.085,1.122,.42)
     b.gem(rose,0,0,-1.454,.132,.096,1.165,1.15)
     b.gem(lilac,0,0,-1.489,.05,.101,1.182,1.15)
-  })
+    if(realm)regalia(b,realm)
+  }
+  part('blade','hand1',0,-.565,-.046,weapon)
+  if(realm===5)part('offBlade','hand-1',0,-.565,-.046,weapon)
 }
 
 function animateImp(b, t, run, stride, prep, thrust, after, pain) {
@@ -485,7 +491,7 @@ function animateWisp(b,t,run,stride,prep,thrust,after,pain) {
   b.orb.position.z = -.59-.41*(1-prep)
 }
 
-function animateWarden(b,t,run,stride,prep,thrust,after,pain) {
+function animateWarden(b,t,run,stride,prep,thrust,after,pain,state,realm) {
   const sweep = thrust*(1-after)
   b.body.position.set(0,2.035+.067*sin(t*2.5)+.182*prep-.235*thrust,
     .12*prep-.33*sweep+.048*pain)
@@ -511,11 +517,14 @@ function animateWarden(b,t,run,stride,prep,thrust,after,pain) {
   const lift = -.268 + 1.218*prep + .13*thrust-.167*after
   const arc = -.591 - .991*prep + .619*thrust + .871*after
   b.blade.rotation.set(lift-b.upper1.rotation.x-b.hand1.rotation.x,arc,.631-.578*prep+.731*thrust)
+  if(realm)animateCrown(b,t,prep,thrust,after,state,realm)
 }
 
 // Sample the animated blade in actor space so a turn of the entire enemy
 // doesn't stretch the edge of the sword into a full circle.
-function bladeRibbon(root, blade) {
+function bladeRibbon(root, blade, realm) {
+  const edge=realm?new T.Color(wardrobe(realm).get(rose)):new T.Color(1,.025,.42)
+  const glimmer=realm?new T.Color(wardrobe(realm).get(lilac)):new T.Color(1,.67,.91)
   const steps = 24
   const history = Array.from({length:steps},()=>({
     hilt:new T.Vector3(), tip:new T.Vector3(), age:0,
@@ -575,9 +584,10 @@ function bladeRibbon(root, blade) {
       positions.setXYZ(j+2,scratch.x,scratch.y,scratch.z)
       positions.setXYZ(j+3,tip.x,tip.y,tip.z)
       colors.setXYZW(j,.27,.09,1,0)
-      colors.setXYZW(j+1,.53,.024,1,.26*opacity)
-      colors.setXYZW(j+2,1,.025,.42,.66*opacity)
-      colors.setXYZW(j+3,1,.67,.91,.96*opacity)
+      if(realm)colors.setXYZW(j+1,edge.r*.58,edge.g*.74,edge.b,.26*opacity)
+      else colors.setXYZW(j+1,.53,.024,1,.26*opacity)
+      colors.setXYZW(j+2,edge.r,edge.g,edge.b,.66*opacity)
+      colors.setXYZW(j+3,glimmer.r,glimmer.g,glimmer.b,.96*opacity)
     }
     geo.setDrawRange(0,(count-1)*18)
     positions.needsUpdate=colors.needsUpdate=true
@@ -588,28 +598,33 @@ const species = {
   imp: [imp,animateImp],
   wisp: [wisp,animateWisp],
   warden: [warden,animateWarden],
+  rammer: [rammer,animateRammer],
+  cantor: [cantor,animateCantor],
+  guard: [guard,animateGuard],
 }
 const library = new Map()
-function prefab(kind) {
-  if (!library.has(kind)) {
+function prefab(kind,realm) {
+  const key=kind==='warden'?kind+realm:kind
+  if (!library.has(key)) {
     const pieces = []
+    const palette=realm&&kind==='warden'?wardrobe(realm):null
     species[kind][0]((name,parent,x,y,z,draw) => {
-      const sculpt = new Sculpt()
+      const sculpt = new Sculpt(palette)
       draw(sculpt)
       pieces.push({name,parent,x,y,z,geo:sculpt.build()})
-    })
-    library.set(kind,pieces)
+    },realm)
+    library.set(key,pieces)
   }
-  return library.get(kind)
+  return library.get(key)
 }
 
-export function createFoe(kind) {
+export function createFoe(kind,realm=0) {
   const root = new T.Group()
   const actor = new T.Group()
   const bones = {root:actor}
   const material = voidSilk()
   root.add(actor)
-  for (const {name,parent,x,y,z,geo} of prefab(kind)) {
+  for (const {name,parent,x,y,z,geo} of prefab(kind,realm)) {
     const m = new T.Mesh(geo,material)
     m.name = name
     m.position.set(x,y,z)
@@ -617,11 +632,13 @@ export function createFoe(kind) {
     bones[name] = m
   }
   const animate = species[kind][1]
-  const ribbon = bones.blade && bladeRibbon(root,bones.blade)
+  const ribbon = bones.blade && bladeRibbon(root,bones.blade,realm)
+  const secondRibbon = bones.offBlade && bladeRibbon(root,bones.offBlade,realm)
   const phase = Math.random() * TAU
   let run = 0, stride = phase
 
-  function update(dt, {time=0,mode='idle',speed=0,progress=0,hit=0}) {
+  function update(dt, state) {
+    const {time=0,mode='idle',speed=0,progress=0,hit=0}=state
     const t = time+phase, u = clamp(progress)
     const dead = mode === 'dead', spawn = mode === 'spawn'
     const life = spawn ? smooth(u/.64) + .082*sin(PI*clamp((u-.59)/.41)) :
@@ -636,8 +653,9 @@ export function createFoe(kind) {
     const thrust = strike ? smooth(u/.35) : recover ? 1-smooth(u) : 0
     const after = strike ? smooth((u-.35)/.65) : recover ? thrust : 0
     const pain = mode === 'hurt' ? Math.max(clamp(hit),1-smooth(u)) : clamp(hit)
-    animate(bones,t,run,stride,prep,thrust,after,pain)
+    animate(bones,t,run,stride,prep,thrust,after,pain,state,realm)
     ribbon?.(dt,mode,u)
+    secondRibbon?.(dt,mode,u)
     material.uniforms.pulse.value = sin(t*5)
     material.uniforms.charge.value = prep*(.67+.27*sin(t*21)) + .391*thrust
     material.uniforms.flash.value = clamp(hit*.885 + (dead ? u : spawn ? 1-u : 0))
@@ -645,4 +663,482 @@ export function createFoe(kind) {
 
   update(0,{})
   return {root,update}
+}
+
+// A heavy, four-legged charger. The thin rear legs, low muzzle and large
+// forward-curving horns keep the direction of its pounce legible from above.
+const brass=0xeaa24b, ember=0xff4a26, coal=0x291e34, bronze=0x8c4c36
+function rammer(part){
+  part('body','root',0,.76,0,b=>{
+    b.ell(coal,0,.03,.13,.43,.369,.764)
+    b.ell(ink,0,.09,-.235,.503,.479,.586)
+    for(let i=0;i<5;i++){
+      const z=-.43+.244*i
+      b.sweep(i%2?bronze:brass,[[0,.211,z,.132],[0,.52-.036*i,z+.105,.121,.169],
+        [0,.736-.051*i,z+.418]],0,4)
+      for(const s of sides){
+        const x=s*(.476-.018*i)
+        b.sweep(i%2?steel:metal,[[s*.116,.394,z-.061,.08],[x*.86,.286,z,.151,.184],
+          [x,.043,z+.025,.124,.128],[x,-.232,z+.231]],0,4)
+        b.sweep(ember,[[x*.67,.398,z],[x*.99,.28,z,.032],
+          [x*1.11,.043,z+.069,.024],[x,-.138,z+.149]],1,4)
+      }
+    }
+  })
+  part('head','body',0,.142,-.622,b=>{
+    b.ell(coal,0,.04,0,.44,.423,.433)
+    b.sweep(carbon,[[0,.189,-.206,.33,.2],[0,-.116,-.298,.335,.207],
+      [0,-.216,-.421,.208,.177],[0,-.249,-.53,.129,.072]],0,8)
+    b.gem(steel,0,-.187,-.517,.169,.145,.108)
+    b.gem(ink,0,-.155,-.602,.119,.076,.067)
+    b.gem(brass,0,.231,-.359,.208,.319,.126,.04)
+    b.gem(ember,0,.248,-.478,.086,.211,.047,1)
+    star(b,0,.242,-.528,.063,pupil)
+    for(const s of sides){
+      for(let k=0;k<4;k++){
+        const y=.367-k*.182
+        b.sweep(k%2?coal:bronze,[[s*.264,y*.62,0,.107],[s*.449,y,.048,.118,.165],
+          [s*(.612+.022*k),y*1.42-.018,.384]],0,4)
+        b.gem(ember,s*.462,y,-.089,.043,.095,.03,.91,s*(1.027+k*.37))
+      }
+      b.sweep(bronze,[[s*.264,.175,-.061,.124],[s*.472,.298,-.117,.167],
+        [s*.593,.429,-.25,.126],[s*.666,.507,-.493,.089],
+        [s*.651,.531,-.735,.043],[s*.554,.559,-.94]],.02,8)
+      b.sweep(brass,[[s*.489,.408,-.145],[s*.597,.544,-.271,.052],
+        [s*.673,.582,-.468,.05],[s*.657,.572,-.74,.026],[s*.554,.56,-.938]],.34,4)
+      b.sweep(ember,[[s*.348,.226,-.168],[s*.49,.26,-.269,.032],
+        [s*.571,.41,-.413,.022],[s*.598,.511,-.718]],1,4)
+      b.sweep(brass,[[s*.042,.02,-.489],[s*.268,.161,-.389,.074,.059],
+        [s*.447,.267,-.316]],.12,4)
+      b.gem(amber,s*.206,.014,-.474,.167,.052,.059,1.52,s*.427,-s*.245)
+      b.gem(pupil,s*.19,.007,-.514,.046,.069,.021,1.15,s*.16)
+      b.sweep(ivory,[[s*.207,-.129,-.428,.053],[s*.221,-.241,-.49,.044],
+        [s*.169,-.424,-.577]],.22,5)
+    }
+  })
+  for(const s of sides)for(const leg of [0,1]){
+    part('paw'+leg+s,'body',s*.318,0,leg?.484:-.341,b=>{
+      const size=leg?.176:.209
+      b.ell(metal,0,-.08,.04,size,.282,.237)
+      b.sweep(ink,[[0,-.082,.039,.127],[0,-.308,leg?.169:.026,.151,.164],
+        [s*.039,-.628,-.009,.143,.131]])
+      b.gem(bronze,0,-.331,-.066,size,.277,.112,.09)
+      b.gem(brass,0,-.346,-.16,size*.59,.156,.052,.31)
+      b.ell(bronze,s*.04,-.608,-.069,.197,.139,.24)
+      for(let i=-1;i<=1;i++)b.gem(brass,s*.04+i*.107,-.657,-.232,.057,.067,.135,.21,0,-i*.137)
+    })
+  }
+  part('tail','body',0,.062,.741,b=>{
+    b.sweep(coal,[[0,0,0,.114],[0,.027,.297,.075],[0,.189,.504,.057],
+      [0,.433,.595,.049],[0,.65,.606,.047]])
+    b.gem(brass,0,.692,.624,.109,.232,.124,.14)
+    b.gem(ember,0,.776,.606,.064,.272,.124,1)
+  })
+}
+
+function animateRammer(b,t,run,stride,prep,thrust,after,pain,state){
+  const leap=state.mode==='strike'?sin(PI*clamp(state.progress/.385)):0
+  b.body.position.y=.763+.023*sin(t*4)+.097*run*Math.abs(sin(stride))-.175*prep+.562*leap-.064*thrust
+  b.body.rotation.x=-.059*run-.131*prep+.144*pain
+  b.head.position.z=-.622-.175*thrust+.047*pain
+  b.head.rotation.set(-.052+.069*sin(t*2.9)-.239*prep+.142*leap+.2*pain,.057*cos(t*3),.061*sin(t*2.21))
+  b.tail.rotation.set(.227*sin(t*4)-.317*prep,.541*cos(t*2.31),.114*sin(t*3))
+  for(const s of sides)for(const leg of [0,1]){
+    const paw=b['paw'+leg+s], sign=leg?-1:1, beat=sin(stride+s*.64)*sign
+    paw.rotation.x=beat*run*.75+sign*(.39*prep+.837*leap-.25*thrust)
+    paw.position.y=.145*prep+.056*thrust+.093*Math.max(0,cos(stride+s*.64)*sign)*run
+  }
+}
+
+// The Cantor's hood and sleeves move independently of the three resonators.
+// They form a chord across the front of the robe before the volley.
+const dusk=0x332061, orchid=0x945ae0, bellGold=0xffcb77, pink=0xff89e4
+function cantor(part){
+  part('body','root',0,1.355,0,b=>{
+    b.sweep(dusk,[[0,.387,0,.098],[0,.201,0,.285,.216],[0,-.17,.063,.193,.196],
+      [0,-.51,.112,.363,.284],[0,-.669,.117,.506,.382],[0,-.662,.123,.093]],0,12)
+    b.ring(bellGold,0,-.615,.119,.418,.027,.23,PI/2)
+    b.ring(orchid,0,-.723,.129,.49,.013,.93,PI/2)
+    for(let j=0;j<8;j++){
+      const a=TAU*j/8
+      b.sweep(j%2?orchid:pearl,[[.114*sin(a),.105,-.095*cos(a),.058],
+        [.221*sin(a),-.206,.06-.212*cos(a),.083,.062],
+        [.405*sin(a),-.505,.106-.306*cos(a),.119,.087],
+        [.527*sin(a),-.844+.116*(j%2),.129-.437*cos(a)]],.12,4)
+    }
+    b.gem(bellGold,0,.045,-.229,.128,.267,.082,.28)
+    b.gem(rose,0,.047,-.306,.083,.176,.059,1)
+    star(b,0,.047,-.366,.071,pupil)
+    b.gem(amethyst,0,-.841,.133,.119,.239,.123,.49)
+    b.gem(pink,0,-1.039,.146,.069,.162,.09,1)
+  })
+  part('head','body',0,.457,0,b=>{
+    b.ring(bellGold,0,.021,.131,.423,.016,.7)
+    b.ring(pink,0,.021,.131,.461,.009,1)
+    for(let i=-3;i<=3;i++){
+      const a=i*.372
+      b.gem(i%2?pearl:bellGold,.479*sin(a),.021+.479*cos(a),.129,.032,i===0?.178:.102,.042,.76,-a)
+    }
+    b.sweep(ink,[[0,-.287,.038,.193],[0,-.033,0,.365,.298],[0,.142,.037,.302,.272],
+      [0,.328,.092,.17,.176],[0,.403,.366]],0,12)
+    b.gem(ivory,0,-.074,-.218,.239,.298,.128,.21)
+    b.gem(dusk,0,.028,-.322,.207,.142,.049,.12)
+    for(const s of sides){
+      b.sweep(bellGold,[[0,.156,-.268],[s*.218,.096,-.25,.057,.043],
+        [s*.268,-.103,-.211,.048,.039],[s*.33,-.311,-.123]],.36,4)
+      b.gem(pink,s*.092,.013,-.367,.068,.025,.014,1.12,-s*.287)
+      b.sweep(dusk,[[s*.253,.061,-.053,.091],[s*.307,-.116,-.065,.149,.174],
+        [s*.347,-.236,.031,.083,.124],[s*.494,-.39,.239]],0,5)
+    }
+    star(b,0,.134,-.343,.066,bellGold)
+  })
+  for(const s of sides)part('sleeve'+s,'body',s*.228,.188,0,b=>{
+    b.sweep(dusk,[[0,0,0,.124],[s*.186,-.154,.034,.106],
+      [s*.306,-.4,-.014,.204,.188],[s*.36,-.547,-.072,.243,.212],
+      [s*.36,-.532,-.072,.011]],.03,9)
+    b.gem(pearl,s*.173,-.122,-.097,.151,.218,.088,.08,s*.713)
+    b.gem(orchid,s*.283,-.324,-.138,.118,.197,.095,.56,s*.48)
+    b.ring(bellGold,s*.36,-.549,-.071,.223,.022,.47,PI/2,0,s*.269)
+    b.gem(pink,s*.385,-.631,-.073,.068,.133,.069,1)
+  })
+  for(let i=0;i<3;i++)part('chime'+i,'body',0,0,0,b=>{
+    b.gem(bellGold,0,.13,0,.055,.116,.044,.83)
+    b.ell(orchid,0,0,0,.137,.151,.142,0,0,0,.67)
+    b.ring(bellGold,0,0,0,.189,.018,.89)
+    b.gem(pink,0,0,-.086,.092,.14,.083,1.13)
+    star(b,0,0,-.185,.071,pupil)
+  })
+}
+
+function animateCantor(b,t,run,stride,prep,thrust,after,pain){
+  b.body.position.y=1.355+.106*sin(t*2.9)+.266*prep-.16*thrust
+  b.body.rotation.set(-.198*run+.093*prep+.264*pain,.146*cos(t*2.1),.072*sin(t*2))
+  b.head.rotation.set(-.063+.21*prep+.048*cos(t*3.1),-.131*cos(t*2.1),-.09*cos(t*1.79))
+  for(const s of sides)b['sleeve'+s].rotation.set(.23+.52*thrust,.115*s,
+    s*(.188+.208*cos(t*3.3)+1.181*prep+.438*thrust))
+  for(let i=0;i<3;i++){
+    const a=TAU*i/3+t*1.81
+    const chime=b['chime'+i], free=1-prep
+    chime.position.set(.888*sin(a)*free+(i-1)*.517*prep,
+      (-.218+.193*cos(a*2))*free+(.021-.097*Math.abs(i-1))*prep,
+      .612*cos(a)*free-.607*prep)
+    chime.scale.setScalar(1+prep*.278-thrust*.851)
+    chime.rotation.z=t*2.25+i
+  }
+}
+
+// A heavy sentry. The kite shield pivots away during a stagger so its
+// physical pose reflects the same opening used for the guard damage check.
+const jade=0x18d4bd, enamel=0x174861, slate=0x192442
+function guard(part){
+  part('body','root',0,1.121,0,b=>{
+    b.ell(slate,0,.021,.038,.489,.521,.31)
+    b.gem(steel,0,.142,-.118,.577,.519,.306)
+    b.gem(brass,0,.162,-.391,.201,.298,.054,.21)
+    b.gem(jade,0,.167,-.437,.121,.216,.049,1)
+    b.ell(brass,0,-.223,0,.425,.061,.348)
+    for(const s of sides){
+      b.sweep(enamel,[[s*.317,-.136,0,.109],[s*.394,-.377,0,.212,.26],[s*.45,-.665,.059]],0,4)
+      b.sweep(brass,[[s*.272,-.232,-.211],[s*.383,-.369,-.264,.039],[s*.45,-.66,.044]],.24,4)
+      b.ell(steel,s*.532,.292,0,.294,.237,.308)
+      b.sweep(chrome,[[s*.315,.29,.035,.149],[s*.609,.42,.012,.193,.193],[s*.881,.581,.146]],.04,4)
+      b.gem(brass,s*.571,.313,-.282,.097,.171,.067,.31,-s*.442)
+    }
+  })
+  part('head','body',0,.632,-.018,b=>{
+    b.ell(slate,0,.038,0,.338,.339,.295)
+    b.gem(chrome,0,-.073,-.082,.356,.326,.243)
+    b.gem(ink,0,-.007,-.24,.317,.162,.141)
+    b.gem(jade,0,.012,-.367,.254,.028,.052,1.14)
+    b.gem(brass,0,.116,-.361,.042,.203,.042,.41)
+    b.sweep(brass,[[0,.177,-.249,.106],[0,.301,-.129,.074,.142],
+      [0,.439,.018,.107,.166],[0,.524,.338,.065,.185],[0,.313,.651]],.11,4)
+    for(const s of sides){
+      b.sweep(enamel,[[s*.083,.138,-.278],[s*.259,.169,-.132,.129,.166],
+        [s*.409,.213,.024,.094,.069],[s*.524,.428,.121]],0,4)
+      b.sweep(brass,[[s*.015,.081,-.364],[s*.286,.096,-.236,.026],
+        [s*.467,.298,.048]],.33,4)
+    }
+  })
+  for(const s of sides){
+    part('boot'+s,'body',s*.239,-.293,0,b=>{
+      b.ell(slate,0,-.237,.057,.174,.323,.172)
+      b.sweep(steel,[[0,-.331,.012,.162],[0,-.512,.017,.19,.177],
+        [s*.031,-.774,-.021,.164]])
+      b.gem(chrome,0,-.434,-.157,.183,.291,.082,.09)
+      b.gem(brass,0,-.428,-.234,.091,.169,.028,.28)
+      b.ell(slate,s*.018,-.697,-.121,.194,.126,.26)
+      b.gem(brass,s*.018,-.706,-.275,.171,.118,.166,.29)
+    })
+    part('arm'+s,'body',s*.521,.228,0,b=>{
+      b.sweep(slate,[[0,0,0,.162],[s*.125,-.289,-.064,.169],
+        [s*.129,-.416,-.279,.173],[s*.097,-.357,-.505,.139]])
+      b.gem(chrome,s*.153,-.387,-.185,.185,.238,.212,.12)
+      b.ell(bronze,s*.097,-.372,-.491,.152,.172,.158)
+    })
+  }
+  part('shield','body',-.171,-.046,-.568,b=>{
+    b.sweep(brass,[[0,-.848,-.005],[0,-.372,-.038,.596,.116],[0,.32,0,.709,.113],
+      [0,.534,.043,.424,.093],[0,.681,.083]],.24,4)
+    b.sweep(enamel,[[0,-.772,-.044],[0,-.322,-.107,.534,.138],[0,.286,-.064,.644,.121],
+      [0,.503,-.017,.381,.093],[0,.612,.014]],0,4)
+    for(const s of sides){
+      b.sweep(jade,[[0,-.611,-.163],[s*.392,-.289,-.157,.024],
+        [s*.508,.211,-.108,.019],[s*.127,.453,-.138]],.91,4)
+      b.sweep(chrome,[[s*.054,-.371,-.209],[s*.264,-.192,-.222,.087,.07],
+        [s*.348,.098,-.152,.107,.061],[s*.62,.417,-.036]],0,4)
+      b.gem(brass,s*.517,.249,-.119,.041,.092,.033,.39,-s*.49)
+    }
+    b.ring(brass,0,.016,-.239,.234,.021,.61)
+    b.gem(brass,0,0,-.247,.15,.451,.072,.46)
+    b.gem(carbon,0,0,-.316,.108,.341,.061)
+    b.gem(jade,0,0,-.363,.062,.241,.052,1)
+    star(b,0,0,-.417,.075,pupil)
+  })
+  part('mace','arm1',.101,-.36,-.488,b=>{
+    b.sweep(brass,[[0,-.292,0,.044],[0,.538,0,.054]],.21)
+    b.gem(chrome,0,.498,0,.187,.417,.17,.12)
+    b.gem(enamel,0,.518,0,.214,.249,.195)
+    for(const s of sides)b.gem(brass,s*.14,.526,0,.092,.281,.115,.37,-s*.129)
+    b.gem(jade,0,.526,-.184,.086,.154,.047,1)
+  })
+}
+
+function animateGuard(b,t,run,stride,prep,thrust,after,pain,state){
+  const gait=sin(stride*.6)*run
+  const down=Math.max(0,state.broken||0)
+  const open=Math.min(1,down*4+(state.mode==='recover'?1-state.progress:0))
+  b.body.position.y=1.125+.017*sin(t*3)+.046*Math.abs(gait)-.082*prep
+  b.body.rotation.set(.12*prep-.15*thrust+.167*pain,.193*prep-.159*thrust,.032*gait)
+  b.head.rotation.set(.105*prep-.063*pain,-.191*prep+.14*thrust,.031*cos(t*2))
+  for(const s of sides){
+    b['boot'+s].rotation.x=s*gait*.5+.197*prep
+    b['boot'+s].position.y=-.293+.065*prep
+    b['arm'+s].rotation.x=s===1?.146+.976*prep+.46*thrust:.116-.613*prep+.607*thrust
+  }
+  b.mace.rotation.x=-.34-.782*prep-1.602*thrust
+  b.shield.rotation.set(-.099*prep-.166*thrust,.129+.75*open,-.133*prep+.44*open)
+  b.shield.position.set(-.17-.142*prep-.549*open,-.034+.079*prep-.298*open,
+    -.583+.153*prep-.679*thrust+.268*open)
+}
+
+// These are cast into the static meshes at construction time, keeping a
+// single material and a shared set of geometries for every chapter's boss.
+function wardrobe(realm){
+  const [plate,mail,edge,inlay,dark,core,light]=[
+    null,
+    [0xba8755,0x356e75,0xdaa96e,0x97ffed,0x122839,0x0beacd,0xd4fff1],
+    [0xffc7d0,0xa86491,0xf6d289,0xc0ffcb,0x401c50,0xff3289,0xffd0ec],
+    [0xc77a37,0x764528,0xfdd174,0xb7e6ff,0x302235,0xffaa23,0xfff0a3],
+    [0xf8fcff,0xc2dcff,0xa2aeed,0xd1ffff,0x434d8e,0x6988ff,0xaeffff],
+    [0x47405b,0x251930,0xe06d60,0xff6968,0x171323,0xff1534,0xffcd83],
+  ][realm]
+  return new Map([[ivory,plate],[pearl,mail],[chrome,edge],[frost,inlay],
+    [steel,dark],[rose,core],[lilac,light]])
+}
+
+function cog(b,x,y,z,r,teeth){
+  b.ring(steel,x,y,z,r*.82,r*.123,.02)
+  b.ring(chrome,x,y,z-.061,r*.91,r*.026,.41)
+  b.ring(rose,x,y,z-.062,r*.734,r*.017,.93)
+  for(let i=0;i<teeth;i++){
+    const a=TAU*i/teeth
+    const px=sin(a)*r,py=cos(a)*r
+    b.sweep(ivory,[[x+px*.8,y+py*.8,z,.178*r,.099*r],
+      [x+px*.987,y+py*.987,z,.141*r,.114*r],[x+px*1.03,y+py*1.03,z,.128*r,.013*r]],.15,4)
+    if(i%2===0)b.sweep(chrome,[[x,y,z,.05*r],[x+px*.615,y+py*.615,z,.061*r],
+      [x+px*.765,y+py*.765,z,.099*r]],.22,4)
+  }
+  b.gem(chrome,x,y,z,.258*r,.258*r,.13,.43)
+  star(b,x,y,z-.133,.128*r,lilac)
+}
+
+function flower(b,x,y,z,r){
+  for(let i=0;i<6;i++){
+    const a=i*PI/3
+    b.gem(i%2?ivory:pearl,x+sin(a)*r*.58,y+cos(a)*r*.58,z,
+      r*.317,r*.536,r*.193,.38,-a)
+  }
+  b.gem(rose,x,y,z-.131*r,r*.37,r*.37,r*.29,1.23)
+  star(b,x,y,z-.423*r,r*.237,pupil)
+}
+
+function crown(b,realm){
+  if(realm===1){
+    // A brass tide dial with three broken crests.
+    for(let i=0;i<3;i++){
+      const a=i*TAU/3+.143
+      b.ring(chrome,0,0,0,1.002,.037,.58,0,0,a,1.82)
+      b.ring(rose,0,0,0,.934,.014,1,0,0,a+.18,1.82)
+      b.gem(frost,cos(a)*.99,sin(a)*.99,0,.058,.176,.045,.93,a-PI/2)
+      b.gem(chrome,cos(a+.12)*.93,sin(a+.12)*.93,0,.049,.107,.041,.69,a+.12-PI/2)
+    }
+    b.ring(pearl,0,0,0,.863,.025,.21)
+  }else if(realm===2){
+    b.ring(chrome,0,0,0,.787,.018,.61)
+    for(let i=0;i<14;i++){
+      const a=TAU*i/14,x=sin(a),y=cos(a),r=i%2?1.32:1.074
+      b.sweep(i%2?pearl:ivory,[[.411*x,.411*y,0],[.813*x,.813*y,.047,.142,.077],
+        [x*r*.826,y*r*.826,.031,.105,.044],[x*r,y*r,.094]],.34,4)
+      b.gem(i%2?rose:chrome,.864*x,.864*y,-.038,.033,.184,.023,.95,-a)
+    }
+  }else if(realm===3){
+    b.ring(ivory,0,0,0,1.047,.062,.28)
+    b.ring(chrome,0,0,-.041,.992,.017,.81)
+    b.ring(rose,0,0,0,.787,.014,.88)
+    for(let i=0;i<60;i++){
+      const a=TAU*i/60, hour=i%5===0
+      b.gem(hour?lilac:chrome,.906*sin(a),.906*cos(a),0,hour?.036:.011,
+        hour?.119:.044,.017,hour?1:.43,-a)
+      if(i%15===0)b.gem(chrome,sin(a)*1.13,cos(a)*1.13,0,.103,.25,.056,.61,-a)
+    }
+  }else if(realm===4){
+    b.ring(chrome,0,0,0,.881,.019,.81)
+    for(let i=0;i<8;i++){
+      const a=i*PI/4,x=sin(a),y=cos(a)
+      b.gem(pearl,x*.793,y*.793,0,.064,.576,.043,.6,-a)
+      b.gem(lilac,x*.917,y*.917,-.035,.023,.354,.024,1.18,-a)
+      for(const s of sides)b.gem(frost,x*1.026+s*y*.108,y*1.026-s*x*.108,
+        0,.036,.189,.031,.63,-a-s*.77)
+    }
+  }else{
+    b.ell(0x0b0611,0,0,.048,1.052,1.052,.086)
+    b.ring(rose,0,0,-.037,1.048,.053,1.31)
+    b.ring(lilac,0,0,-.065,1.014,.016,1.15)
+    for(let i=0;i<23;i++){
+      const a=TAU*i/23,x=sin(a),y=cos(a),r=1.2+(i%3)*.146
+      b.sweep(i%3?rose:chrome,[[x*.981,y*.981,-.061,.012],[x*1.073,y*1.073,-.052,.073,.02],
+        [x*r-y*.19,y*r+x*.19,-.01]],.92,4)
+      if(i%3===0)b.ring(rose,0,0,-.023,1.169,.012,1,0,0,a,.389)
+    }
+  }
+}
+
+function mantle(b,realm,s){
+  if(realm===1){
+    // A curled prow, three blades of sea glass and a swinging lantern.
+    b.sweep(pearl,[[s*.069,0,0,.19],[s*.916,.16,.098,.201,.167],
+      [s*1.66,.583,.21,.169,.103],[s*1.911,1.03,.22,.087],[s*1.815,1.35,.206]],.08,4)
+    b.sweep(chrome,[[s*.136,.137,-.111],[s*.905,.198,-.094,.036],
+      [s*1.636,.57,.091,.068],[s*1.882,1.033,.125,.043],[s*1.826,1.345,.197]],.32,4)
+    for(let k=0;k<3;k++){
+      const x=1.508-k*.252
+      b.sweep(k%2?ivory:steel,[[s*x,(x-.7)*.4,.15,.11],[s*(x-.256),-.161,.134,.218,.092],
+        [s*(x-.281),-.496-k*.221,.301,.097,.083],[s*(x-.021),-.834-k*.26,.48]],.07,4)
+      b.sweep(rose,[[s*x,.13,.002],[s*(x-.256),-.161,.033,.028],
+        [s*(x-.281),-.496-k*.221,.201,.017],[s*(x-.021),-.834-k*.26,.475]],1,4)
+    }
+    b.sweep(chrome,[[s*1.803,.714,.22,.021],[s*1.803,-.15,.22,.021]],.35)
+    b.gem(chrome,s*1.803,-.305,.198,.257,.447,.215,.41)
+    b.gem(rose,s*1.803,-.304,.063,.177,.289,.148,1.23)
+    star(b,s*1.803,-.307,-.089,.121,pupil)
+  }else if(realm===2){
+    for(let k=0;k<4;k++){
+      const a=1.031-k*.694,x=cos(a)*2.143,y=sin(a)*1.897
+      b.sweep(k%2?pearl:ivory,[[s*.19,0,0,.106],[s*x*.514,y*.327,.165,.312,.13],
+        [s*x*.813,y*.765,.179,.213,.143],[s*x,y,.345]],.09,4)
+      b.sweep(chrome,[[s*.211,0,-.037],[s*x*.514,y*.327,.017,.054],
+        [s*x*.813,y*.765,.027,.039],[s*x,y,.338]],.39,4)
+    }
+    b.sweep(0x264f50,[[s*.164,-.341,-.024,.082],[s*.898,-.108,-.127,.075],
+      [s*1.341,.49,-.148,.067],[s*1.746,.959,-.162,.059],[s*2.345,1.163,-.053]],.16,4)
+    for(let k=0;k<3;k++)flower(b,s*(.971+k*.444),-.027+k*.507,-.208,.324-k*.044)
+  }else if(realm===3){
+    b.sweep(steel,[[s*.09,0,0,.231],[s*.759,.133,.044,.213,.13],
+      [s*1.54,.405,.143,.169,.118],[s*2.17,.943,.261]],0,4)
+    b.sweep(chrome,[[s*.206,.033,-.157],[s*1.081,.251,-.101,.043],
+      [s*1.532,.416,.017,.053],[s*2.16,.941,.242]],.47,4)
+    for(let k=0;k<3;k++){
+      const x=1.23-.237*k,h=1.31+.161*k
+      b.sweep(chrome,[[s*x,-.237,.044,.028],[s*x,-h,.233,.018]],.47)
+      b.gem(k===1?lilac:ivory,s*x,-h,.223,.09,.221,.092,.63)
+    }
+    cog(b,s*1.698,.484,.133,.633,10)
+    cog(b,s*1.633,-.464,.093,.37,8)
+  }else if(realm===4){
+    // An opened codex. Each folded page fans from the bound lower corner.
+    for(let k=0;k<6;k++){
+      const x=1.21+.171*k,y=1.721-.302*k,z=.258-k*.047
+      b.sweep(k%2?pearl:ivory,[[s*.324,-.528,z,.096],
+        [s*(x*.68),y*.261-.111,z,.342,.053],
+        [s*(x*.887),y*.722,z,.254,.049],[s*x,y,z]],.18,4)
+      b.sweep(chrome,[[s*.475,-.449,z-.061],[s*(x*.72),y*.325-.097,z-.058,.022],
+        [s*x,y,z-.016]],.43,4)
+      for(let j=0;j<3;j++){
+        const f=.737+j*.064
+        b.gem(steel,s*x*f,y*f-.241+j*.026,z-.069,.017,.119-j*.016,.009,.12,
+          -s*atan2(x,y+.528)+PI/2)
+      }
+    }
+    for(let k=0;k<3;k++){
+      const x=1.318+k*.311
+      b.gem(chrome,s*x,-.587-k*.065,.124,.163,.526-k*.115,.124,.25,s*.222)
+      b.gem(frost,s*x,-.587-k*.065,0,.052,.343-k*.073,.04,.94,s*.222)
+    }
+  }else{
+    for(let k=0;k<7;k++){
+      const a=1.09-k*.37,r=k%2?2.151:2.808,x=cos(a)*r,y=sin(a)*r*.815
+      b.sweep(k%2?ivory:steel,[[s*.187,0,0,.118],[s*x*.421,y*.305,.12,.215,.149],
+        [s*x*.724,y*.712,.136,.154,.086],[s*x,y,.266]],.02,4)
+      b.sweep(rose,[[s*.391,0,-.064],[s*x*.421,y*.305,-.031,.057],
+        [s*x*.724,y*.712,.046,.023],[s*x,y,.251]],1,4)
+      b.gem(k%2?rose:chrome,s*x*.969,y-.186,.237,.044,.149,.046,.87,-s*atan2(x,y))
+    }
+    b.gem(rose,s*.974,0,-.142,.289,.481,.174,.82,-s*.868)
+    b.gem(carbon,s*.974,0,-.221,.218,.419,.158,.22,-s*.868)
+    star(b,s*.974,0,-.388,.137,lilac)
+  }
+}
+
+function regalia(b,realm){
+  if(realm===3){
+    b.ring(chrome,0,0,-1.709,.401,.045,.79,PI/2)
+    b.ring(lilac,0,0,-1.709,.339,.014,.88,PI/2)
+  }
+  for(const s of sides){
+    if(realm===1){
+      b.sweep(chrome,[[0,0,-.696],[s*.273,0,-1.027,.073,.059],
+        [s*.345,0,-1.768,.072,.089],[s*.268,0,-2.445]],.45,4)
+      b.gem(rose,s*.307,0,-1.511,.058,.055,.466,.86)
+    }else if(realm===2){
+      b.sweep(pearl,[[0,0,-.427],[s*.349,.031,-.952,.153,.104],
+        [s*.266,-.059,-1.341,.083,.061],[s*.107,0,-1.834]],.31,4)
+      b.gem(chrome,s*.214,0,-1.58,.116,.061,.256,.43,0,s*.532)
+    }else if(realm===4){
+      for(let k=0;k<5;k++)b.gem(pearl,s*.166,0,-1.08-k*.254,
+        .119,.056,.374,.47,0,-s*.51)
+    }else if(realm===5){
+      for(let k=0;k<4;k++)b.gem(rose,s*.231,0,-1.404-k*.234,
+        .068,.043,.156,1,0,-s*.428)
+    }
+  }
+}
+
+function animateCrown(b,t,prep,thrust,after,state,realm){
+  const {action,mode,progress}=state
+  const charge=state.hp<=state.max*.5 ? 1 : 0
+  b.halo.scale.setScalar(1+.119*prep+.068*charge)
+  if(realm===3)b.halo.rotation.z=-Math.floor(t*2)*PI/30
+  if(realm===4)b.halo.rotation.z=-t*.401+.19*prep
+  if(realm===5)b.halo.rotation.z=t*(.521+.38*charge)
+  const opened=action==='clock'||action==='quills'||action==='blossom'
+  for(const s of sides){
+    const wing=b['wing'+s]
+    wing.rotation.z+=s*(realm===1?.036:realm===2?.093*cos(t*4.85):realm===5?-.108:0)
+    if(charge)wing.scale.multiplyScalar(1.09)
+    if(opened)wing.rotation.y+=s*(.271*prep+.207*thrust)
+  }
+  if(opened){
+    b['upper-1'].rotation.z-=1.1*prep+.67*thrust
+    b.upper1.rotation.z+=.675*prep+.412*thrust
+  }
+  if(b.offBlade){
+    b['upper-1'].rotation.x+=1.161*thrust
+    b.offBlade.rotation.set(-1.073+1.328*prep-.618*thrust,.621+1.043*prep-.852*thrust-.677*after,-.61)
+  }
+  if(action==='blink'&&mode==='windup'){
+    const fade=1-smooth(progress/.36)
+    b.body.scale.set(1-fade*.76,1+fade*.528,1-fade*.76)
+    b.body.rotation.y+=TAU*fade
+  }else b.body.scale.setScalar(1)
 }

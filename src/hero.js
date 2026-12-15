@@ -14,6 +14,26 @@ const platinum = 0xb5c4db, glint = 0xe9f9ff, pewter = 0x515c76, hide = 0x191726
 const ice = 0xe7f5ff, steel = 0x7d8ca6, silver = 0xc3d0dd, shadow = 0x373f57
 const wine = 0x370620, ruby = 0x970e2a, red = 0xc41633, coral = 0xeb2e43
 const brass = 0xb77b4c, champagne = 0xffdd9b, satin = 0x283349
+const gold=0xe6a953, amber=0xffdb73, bronze=0x9e5730, aurora=0x5efaff
+const rose=0xd74272, blush=0xffc7cf, pearlPink=0xffedf2, plum=0x542553
+// Only the clothes and face use this palette. The weapons keep their own
+// colours when moving from one bearer to another.
+const outfits={
+  lyra:{
+    [ink]:0x350f33,[night]:0x611c47,[blue]:0xb13b69,[trim]:0xff7185,[hide]:plum,
+    [pewter]:bronze,[platinum]:pearlPink,[steel]:gold,[silver]:blush,[shadow]:0x70274b,
+    [satin]:rose,[wine]:plum,[ruby]:rose,[red]:blush,[coral]:pearlPink,
+    [0x059dcf]:0xe94388,[0x6efaff]:0xffb7e7,[0x675779]:plum
+  },
+  orrin:{
+    [ink]:0x070b1e,[night]:0x0b1638,[blue]:0x1e3971,[trim]:0x44567c,[hide]:0x201423,
+    [pewter]:0x9f653a,[platinum]:gold,[ice]:amber,[silver]:champagne,[steel]:0xb97f40,
+    [shadow]:0x2d4372,[satin]:0x14245a,[wine]:0x142348,[ruby]:0x1d4d8c,[0x660e2a]:0x0f3472,
+    [0xf6beab]:0x995940,[0xd18c7d]:0x613226,[0xd4907f]:0x7d4230,[0xf2b398]:0x9a593e,
+    [0xffccb3]:0xbf7a58,[0xc68471]:0x603328,[0xeb987c]:0x874232,[0x9d5157]:0x532137,
+    [0xffdfca]:0xc18564,[0x059dcf]:gold,[0x6efaff]:amber,[0x675779]:ink
+  }
+}
 const colors = new Map()
 function color(c) {
   if (!colors.has(c)) colors.set(c, new T.Color(c))
@@ -28,14 +48,15 @@ function joint(parent, x = 0, y = 0, z = 0) {
 
 // Batch the hand-cut surfaces into one mesh per articulated piece.
 class Surface {
-  constructor() {
+  constructor(palette) {
+    this.palette = palette
     this.p = []
     this.c = []
   }
   tri(a, b, d, ca, cb = ca, cd = ca) {
     this.p.push(...a, ...b, ...d)
     for (const c of [ca, cb, cd]) {
-      const col = color(c)
+      const col = color(this.palette?.[c] ?? c)
       this.c.push(col.r, col.g, col.b)
     }
   }
@@ -111,9 +132,9 @@ class Surface {
   }
 }
 
-function makeFace(head, cloth, glow) {
+function makeFace(head, cloth, glow, id) {
   const skin = 0xf6beab
-  const face = new Surface()
+  const face = new Surface(outfits[id])
   face.loft(skin, [
     [-.183,.024,.024,-.115,0,0xd18c7d],[-.173,.049,.048,-.092],[-.156,.081,.088,-.062],
     [-.127,.116,.127,-.03],[-.089,.14,.15,-.014],[-.054,.155,.171,-.002],[.012,.162,.178,-.002],
@@ -124,11 +145,14 @@ function makeFace(head, cloth, glow) {
   face.tri([-.015,-.094,-.164],[0,-.086,-.191],[.012,-.095,-.163],0xc68471)
   face.line(0x9d5157,[[-.035,-.121,-.158],[0,-.124,-.162],[.03,-.12,-.158]],.0022)
   face.line(0xffdfca,[[-.017,-.132,-.158],[.012,-.132,-.157]],.0018)
-  const eyes = new Surface()
+  const eyes = new Surface(outfits[id])
   for (const s of [-1,1]) {
     face.orb(0xeb987c, s*.16,-.059,.006,.026,.046,.023)
     face.orb(platinum, s*.174,-.094,.008,.014,.014,.014,6)
-    if (s === -1) {
+    if(id==='lyra'){
+      face.rod(gold, [s*.174,-.094,.008], [s*.199,-.177,.008], .004)
+      face.diamond(0xff70ba,s*.199,-.177,.015,.017,.041,.018)
+    }else if(s===-1&&id==='riven'){
       face.rod(glint, [-.172,-.094,.008], [-.183,-.143,.008], .004)
       face.diamond(0x1af6ff,-.183,-.155,.017,.013,.024,.021)
     }
@@ -145,14 +169,29 @@ function makeFace(head, cloth, glow) {
     eye(0x102445,[[.058,-.026],[.077,-.026],[.076,-.043],[.066,-.05],[.058,-.043]],.011)
     eye(0xffffff,[[.076,-.029],[.087,-.028],[.086,-.037],[.077,-.038]],.014)
     eye(0x675779,[[.023,-.008],[.105,.029],[.13,.027],[.09,.016],[.029,-.016]],.005)
+    if(id==='lyra')eye(ink,[[.086,-.013],[.141,.007],[.117,-.027]],.008)
+    if(id==='orrin'){
+      face.line(gold,[[.091*s,-.073,-.152],[.136*s,-.065,-.108],[.148*s,-.036,-.1]],.004)
+      face.rod(ink,[.124*s,-.094,-.095],[.061*s,-.15,-.128],.012,.021)
+      face.rod(ink,[.061*s,-.15,-.128],[0,-.169,-.127],.021,.031)
+    }
   }
   face.build(head, cloth, true)
   return eyes.build(head, glow)
 }
 
-function makeHair(head, mat) {
-  const hair = new Surface()
+function makeHair(head, mat, id, glow) {
   const lilac=0x7183a3, pearl=0xdce9f7, hi=0xf7fbff
+  const lyra=id==='lyra'
+  const hair = new Surface(id==='riven'?null:lyra?{
+    [lilac]:0x932950,[silver]:0xc73c67,[pearl]:0xf77289,[hi]:blush,
+    [0x9caeca]:0xb72956,[0xc0cfe4]:0xe85876,[0xbdcce2]:0xde4a78,
+    [0x50627f]:0x622048,[0x8294b7]:0xa3244a,[0xb4c6de]:0xd14266
+  }:{
+    [lilac]:0x0d0a17,[silver]:0x101324,[pearl]:0x27243d,[hi]:0x49415f,
+    [0x9caeca]:0x0d0b1b,[0xc0cfe4]:0x161529,[0xbdcce2]:0x282036,
+    [0x50627f]:0x080612,[0x8294b7]:0x0c0914,[0xb4c6de]:0x18152b
+  })
   hair.loft(lilac, [
     [-.162,.094,.068,.066],[-.123,.152,.108,.068],[-.046,.18,.153,.045],
     [.03,.183,.185,.022,0,silver],[.123,.161,.173,.024,0,pearl],
@@ -190,6 +229,60 @@ function makeHair(head, mat) {
       }
       last=section
     }
+  }
+  if(lyra){
+    // Ribbon-like locks swept up and fastened at the nape.
+    for(const s of [-1,1]){
+      for(let i=0;i<8;i++){
+        const k=i/7
+        lock([[s*.018,.192-.084*k,-.078],[s*(.093+k*.071),.173-.178*k,-.115],
+          [s*(.125+.063*k),.119-.23*k,.083],[s*.024,.022-.09*k,.239]],
+          .047,[s,.62-k,.32],i<4?2:1,i%3===0)
+      }
+      lock([[s*.065,.137,-.111],[s*.148,.021,-.131],[s*.196,-.132,-.111],
+        [s*.16,-.291,-.154],[s*.182,-.341,-.143]],.04,[s,0,-1],2,true)
+      for(let i=0;i<3;i++){
+        const b=.013*i
+        lock([[.024,.192,-.02],[s*.054,.14,-.146],[s*(.078+b),.049,-.193],
+          [s*(.137+b),-.034-i*.018,-.139]],.042,[s*.22,.46,-1],2)
+      }
+    }
+    const jewels=new Surface()
+    for(const s of [-1,1]){
+      const base=[.18*s,.051,.035]
+      for(let i=0;i<3;i++){
+        const tip=[s*(.21+.047*i),.307-.092*i,.058+.064*i]
+        hair.rod(gold,base,tip,.042,.001,4)
+        jewels.rod(0xffb6d6,[s*.216,.108,.075],tip,.021,.001,4)
+      }
+      jewels.orb(0xff659c,...base,.04)
+      hair.line(gold,[base,[.117*s,.105,-.145],[0,.087,-.204]],.009)
+    }
+    jewels.diamond(0xffecdf,0,.088,-.21,.021,.048)
+    jewels.build(head,glow)
+    hair.build(head,mat,true)
+    return makeBraid(head,mat)
+  }
+  if(id==='orrin'){
+    // A compact undercut, slicked back over a graduated brass circlet.
+    hair.loft(ink,[[-.085,.172,.158,.031],[.02,.191,.187,.024],[.137,.153,.151,.041]],20)
+    for(let i=0;i<13;i++){
+      const x=i/6-1, h=.203-.106*x*x, w=sin(i*4.235)
+      lock([[x*.14,.072,-.127],[x*.16-.017,h,-.14+.09*x*x],
+        [x*.185,h+.041+.022*w,.039],[x*.14+.035,h-.011+.048*w,.243]],
+        .046,[x,1,.05],i%3?1:2,i%2===0)
+    }
+    for(const s of [-1,1]){
+      hair.line(gold, [[0,.078,-.196],[s*.148,.054,-.138],[s*.195,.008,.01],
+        [s*.145,-.038,.171],[0,-.061,.21]],.011)
+      hair.orb(bronze,.189*s,.001,.012,.019,.063,.062)
+      hair.orb(amber,.204*s,.001,.012,.011,.036,.036)
+      hair.rod(gold,[s*.2,-.024,.036],[s*.26,.101,.224],.021,.001,4)
+    }
+    hair.diamond(amber,0,.073,-.207,.034,.057)
+    hair.diamond(aurora,0,.073,-.209,.011,.029)
+    hair.build(head,mat,true)
+    return
   }
   for(let tier=0;tier<3;tier++){
     const count=[11,13,10][tier]
@@ -238,6 +331,42 @@ function makeHair(head, mat) {
   hair.build(head,mat,true)
 }
 
+function makeBraid(head, mat){
+  const links=[]
+  let base=joint(head,0,-.013,.191)
+  // Two crossings per link. The lengths stay fixed as the braid bends.
+  for(let i=0;i<6;i++){
+    const strand=new Surface(), w=.076-.006*i
+    for(let k=0;k<3;k++){
+      const points=[]
+      for(let j=0;j<=10;j++){
+        const a=j*PI/5+k*2*PI/3
+        points.push([.63*w*sin(a),-.02*j,w*.28*sin(2*a)])
+      }
+      strand.line([0xff959f,0xea5377,0xd53568][k],points,w*.51)
+      strand.line(0xffdec0,points.map(([x,y,z])=>[x,y,z+w*.48]),.005)
+    }
+    if(i===0||i===5){
+      strand.loft(gold,[[-.093,w*1.1,w],[-.041,w*1.26,w*1.12],[-.003,w*1.18,w]],12)
+      strand.diamond(pearlPink,0,-.054,w*1.12,.025,.048)
+    }
+    if(i===5){
+      strand.loft(rose,[[-.361,.01,.01,.068],[-.304,.063,.044,.036],[-.207,.042,.044],[-.157,.034,.041]],10)
+      strand.loft(gold,[[-.221,.056,.055],[-.185,.044,.047]])
+    }
+    strand.build(base,mat,true)
+    links.push(base)
+    base=joint(base,0,-.2,0)
+  }
+  return (time,run,twist,air)=>{
+    for(let i=0;i<links.length;i++){
+      const phase=time*4.4-i*.93
+      links[i].rotation.set(i?-.014+.092*sin(phase):-.48-.648*run-.279*air,
+        0,i?.119*cos(phase):-.26+.151*cos(phase)+twist*.421)
+    }
+  }
+}
+
 function chainLinks(sheet, curve, count, radius) {
   const point=V(), along=V(), cross=V()
   const z=V(0,0,1)
@@ -255,6 +384,80 @@ function chainLinks(sheet, curve, count, radius) {
     }
     sheet.line(i%2 ? steel : glint,ring,.321*radius,4)
   }
+}
+
+function vestment(parent,mat,glow,id) {
+  const lyra=id==='lyra'
+  const body=new Surface(),marks=new Surface()
+  let orbit
+  body.loft(lyra?0xffbaab:0x995940,[[.448,.084,.085],[.701,.081,.078]])
+  body.loft(lyra?plum:night,[[-.096,.195,.134],[.041,.19,.132],
+    [.146,lyra?.131:.174,.104],[.218,.172,.12,0,0,lyra?rose:blue],
+    [.341,.215,.156,-.012,0,lyra?pearlPink:0x21345a],[.424,.226,.139,-.008],
+    [.475,.248,.123],[.524,.199,.102],[.565,.107,.079]],20)
+  for(const s of [-1,1]){
+    const curve=(u,v)=>[u*s,v,-.182+u*u*1.7+.072*Math.abs(v-.335)*3]
+    filigree(body,curve,[[.018,.193,0],[.097,.329,.046],[.128,.451,.017],[.199,.49,0]],gold)
+    filigree(body,curve,[[.043,.18,0],[.054,.302,.027],[.026,.374,.013],[.126,.49,0]],lyra?rose:aurora)
+    chainLinks(body,new T.QuadraticBezierCurve3(V(.011*s,.084,.159),V(.199*s,-.136,.16),
+      V(.226*s,.034,.02)),17,.01)
+    body.line(gold,[[.022*s,.107,.145],[.148*s,.323,.119],[.199*s,.452,.092]],.01)
+  }
+  const cord=(p,a)=>[p[0],p[1]+.027*cos(2*a),p[2]]
+  body.loft(lyra?rose:0x1e3668,[[.017,.201,.151],[.096,.184,.146]],20,cord)
+  for(const y of [.021,.096])body.loft(gold,[[y-.007,.205,.152],[y+.008,.206,.16]],20,cord)
+  body.diamond(bronze,0,.078,.164,.071,.091,.022)
+  marks.diamond(lyra?pearlPink:aurora,0,.083,.169,.041,.067,.012)
+  body.loft(lyra?blush:0x182548,[[.433,.205,.142],[.478,.253,.139],[.533,.134,.117],
+    [.574,.121,.113],[.617,.142,.118]],20)
+  body.loft(gold,[[.607,.144,.122],[.618,.144,.124]],20)
+  if(lyra){
+    // The four split panels suggest the open mouth of a bell.
+    for(const s of [-1,1]){
+      for(const d of [-1,1]){
+        const panel=(u,v)=>[s*(u+.041*v),v,d*(.15-.45*u*u)]
+        filigree(body,panel,[[.259,.178,0],[.26,.337,.063],[.194,.478,.091],[.107,.561,.022]],blush)
+        filigree(body,panel,[[.25,.211,0],[.223,.399,.034],[.122,.543,0]],gold)
+        marks.diamond(0xff90b8,s*.254,.291,d*.141,.022,.041)
+      }
+      for(let i=0;i<3;i++){
+        body.rod(gold,[s*.116,.478,.034],[s*(.233+i*.065),.643-i*.031,.11],.05,.001,4)
+      }
+    }
+    marks.diamond(0xffffd6,0,.411,-.178,.046,.069)
+  }else{
+    // The astronomical clock sits above layered mail and a standing collar.
+    body.loft(0x263967,[[.203,.163,.133],[.329,.219,.164],[.473,.281,.17],[.604,.173,.155]],
+      20,(p,a)=>[p[0],p[1]+.054*cos(a),p[2]])
+    for(let i=0;i<3;i++){
+      const y=.272+i*.072
+      body.loft(i===2?gold:bronze,[[y,.224,.165],[y+.016,.233,.176]],18,cord)
+    }
+    body.orb(ink,0,.399,.15,.265,.255,.091,20)
+    body.diamond(amber,0,.423,-.207,.081,.116)
+    orbit=joint(parent,0,.394,.22)
+    const dial=new Surface(),lit=new Surface()
+    for(const r of [.151,.209,.242]){
+      const rim=Array.from({length:41},(_,i)=>[r*cos(i*PI/20),r*sin(i*PI/20),.032])
+      dial.line(r===.209?bronze:gold,rim,.008)
+    }
+    for(let i=0;i<24;i++){
+      const a=i*PI/12
+      const point=(r,w)=>[r*cos(a)-w*sin(a),r*sin(a)+w*cos(a),.04]
+      if(i%3===0){
+        const tip=point(i%6?.174:.303,0)
+        dial.tri(point(.04,-.061),point(0,0),tip,bronze)
+        dial.tri(point(.04,.061),point(0,0),tip,amber)
+      }else lit.quad(point(.203,-.005),point(.203,.005),point(.235,.005),point(.235,-.005),aurora)
+    }
+    dial.orb(gold,0,0,.063,.069)
+    lit.orb(aurora,0,0,.092,.047)
+    lit.build(orbit,glow)
+    dial.build(orbit,mat)
+  }
+  body.build(parent,mat,true)
+  marks.build(parent,glow)
+  return orbit
 }
 
 function makeTorso(parent, mat) {
@@ -370,8 +573,43 @@ function filigree(sheet, surface, vertices, tint=platinum) {
   }
 }
 
-function makeFlap(parent, s, mat) {
-  const flap=new Surface()
+// A high front hem leaves room for the knees. Both rows of petal panels
+// share the same deformation field as their gold edging and glass inlays.
+function makePetals(parent,s,mat){
+  const gown=new Surface()
+  for(let row=0;row<2;row++){
+    const count=row?5:6
+    for(let i=0;i<count;i++){
+      const base=i/count
+      function petal(u,v,offset=0){
+        const k=(i+u)/count
+        const a=k*(row?2.54:2.22)
+        const f=sin(u*PI),h=row?.456:.773
+        const length=h*(1.06-.60*base**1.8)*(.83+.17*f)
+        const spread=(row?.335:.302)*(1-.59*k*k)
+        const r=.181+v*(spread+.034*f)+.018*sin(v*PI)+(row?.039:.001)+offset
+        return [s*r*sin(a),.018-length*v,.83*r*cos(a)+.11*v]
+      }
+      for(let j=0;j<7;j++){
+        const a=j/7,b=(j+1)/7
+        for(let l=0;l<7;l++){
+          const v=l/7,w=(l+1)/7
+          const c=row?(i%2===0?blush:pearlPink):(i%2?rose:0x912553)
+          gown.quad(petal(a,v),petal(b,v),petal(b,w),petal(a,w),l===0?plum:c,l===6?row?rose:blush:c)
+        }
+        gown.quad(petal(a,.968,.005),petal(b,.968,.005),petal(b,1,.005),petal(a,1,.005),gold)
+      }
+      const gem=(u,v)=>petal(u,v,.01)
+      filigree(gown,gem,[[.5,.12,0],[.5,.67,.124],[.5,.834,0]],row?rose:gold)
+      filigree(gown,gem,[[.5,.63,0],[.5,.82,.16],[.5,.967,0]],row?champagne:pearlPink)
+    }
+  }
+  return garment(gown.build(parent,mat,true).geometry,s)
+}
+
+function makeFlap(parent, s, mat, id) {
+  if(id==='lyra')return makePetals(parent,s,mat)
+  const flap=new Surface(outfits[id])
   function cloth(u,v,d=0) {
     const t=v*(.952-.128*u+.094*sin(PI*1.39*u)+s*.021)
     const x=.001+.025*t*t+u*(.183+.122*t+.05*t*t)
@@ -432,7 +670,10 @@ function makeFlap(parent, s, mat) {
     const a=i/20, b=a+.05
     flap.quad(inlay(a,.978),inlay(b,.978),inlay(b,.989),inlay(a,.989),champagne)
   }
-  const geo=flap.build(parent,mat,true).geometry
+  return garment(flap.build(parent,mat,true).geometry,s)
+}
+
+function garment(geo,s){
   const pos=geo.attributes.position
   const normal=geo.attributes.normal
   pos.setUsage(T.DynamicDrawUsage)
@@ -500,8 +741,8 @@ function fitSleeve(surface,parent,mat,bendAt) {
 }
 
 const biceps=.302, forearm=.298, legScale=1.097
-function makeArm(upper, lower, mat, s) {
-  const arm=new Surface(), glove=new Surface()
+function makeArm(upper, lower, mat, s, id) {
+  const arm=new Surface(outfits[id]), glove=new Surface(outfits[id])
   arm.loft(night,[
     [-.573,.039,.037],[-.52,.045,.045],[-.457,.056,.055,0,.002*s,blue],
     [-.408,.063,.067,.002,.003*s,blue],[-.372,.06,.062],
@@ -538,6 +779,29 @@ function makeArm(upper, lower, mat, s) {
   arm.loft(hide,[[-.549,.048,.048],[-.521,.054,.054]],14)
   arm.loft(pewter,[[-.541,.049,.049],[-.535,.05,.05]],14)
   arm.orb(platinum,.048*s,-.534,.007,.007,.012,.012,6)
+  if(id==='lyra'){
+    arm.loft(blush,[[-.526,.112,.105,0,0,rose],[-.438,.092,.093],[-.345,.056,.063]],14,bias)
+    arm.loft(gold,[[-.54,.117,.111],[-.524,.115,.114]],14,bias)
+    arm.loft(pearlPink,[[-.145,.077,.081],[-.085,.134,.112],[.039,.111,.095],[.087,.043,.053]],14)
+    arm.loft(gold,[[-.138,.093,.092],[-.122,.103,.105]],14)
+  }
+  if(id==='orrin'){
+    const plate=(p,a)=>[p[0],p[1]+.027*s*sin(a),p[2]]
+    for(let i=0;i<3;i++){
+      const y=-.245+i*.078,w=.111+.031*i
+      arm.loft(0x24427b,[[y,w,w*.9],[y+.073,w*.93,w*.89],[y+.135,.074,.08]],12,plate)
+      arm.loft(gold,[[y-.009,w*1.04,w*.92],[y+.017,w*1.04,w*.93]],12,plate)
+    }
+    arm.loft(0x304678,[[.018,.141,.129],[.087,.16,.13,0,s*.044],
+      [.114,.094,.069,0,.072*s],[.166,.021,.036,0,.113*s]],10,plate)
+    arm.loft(gold,[[.048,.163,.133,0,.017*s],[.078,.172,.143,0,.043*s]],10,plate)
+    arm.orb(aurora,.175*s,.042,.062,.032,.046,.039,6)
+    for(const z of [-1,1]){
+      arm.diamond(amber,.025*s,-.029,.161*z,.056,.104)
+      arm.diamond(0x19375f,.025*s,-.029,.165*z,.036,.083)
+      arm.diamond(aurora,.025*s,-.029,.169*z,.019,.053)
+    }
+  }
 
   glove.loft(ink,[[-.327,.037,.048],[-.303,.042,.053,.001,0,blue],
     [-.269,.043,.049],[-.236,.042,.041]],12)
@@ -558,8 +822,8 @@ function makeArm(upper, lower, mat, s) {
   return ()=>deform(relative.copy(upper.quaternion).invert().multiply(lower.quaternion))
 }
 
-function makeLeg(thigh,shin,ankle,mat,s){
-  const leg=new Surface(), foot=new Surface()
+function makeLeg(thigh,shin,ankle,mat,s,id){
+  const leg=new Surface(outfits[id]), foot=new Surface(outfits[id])
   leg.loft(night,[[-.866,.056,.064],[-.794,.054,.064,.003],[-.745,.056,.062,.007,0,blue],
     [-.688,.061,.071,.013],[-.611,.073,.083,.012,-s*.004,blue],
     [-.565,.079,.084,.014,-s*.002,blue],[-.514,.067,.074,.006],
@@ -758,7 +1022,7 @@ function makeScarf(parent, mat, second) {
 }
 
 // A two-link shoulder solve keeps the sword hand planted during a cut.
-function makeLimb(torso, pose, s, mat) {
+function makeLimb(torso, pose, s, mat, id) {
   const upper=joint(torso,s*.225,.458,.004)
   const lower=joint(torso)
   const legs=joint(pose)
@@ -768,9 +1032,10 @@ function makeLimb(torso, pose, s, mat) {
   const ankle=joint(shin,0,-.406)
   ankle.scale.set(.916,1,.849)
   const flap=joint(torso,0,.03,0)
-  const sleeve=makeArm(upper,lower,mat,s)
-  const trousers=makeLeg(thigh,shin,ankle,mat,s)
-  const flow=makeFlap(flap,s,mat)
+  const sleeve=makeArm(upper,lower,mat,s,id)
+  const trousers=makeLeg(thigh,shin,ankle,mat,s,id)
+  const flow=makeFlap(flap,s,mat,id)
+  if(id==='orrin')flap.scale.set(1.122,1.08,1.08)
 
   const aim=V(), elbow=V(), bend=V(), fist=V()
   function reach(target) {
@@ -798,9 +1063,11 @@ function makeLimb(torso, pose, s, mat) {
  * in [0,1]. attack is the one-based combo step and progress its local phase.
  * Read tip and base in world space after updating to draw the blade trail.
  */
-export function createHero() {
+export function createHero(id='riven') {
+  if(id!=='lyra'&&id!=='orrin')id='riven'
+  const lyra=id==='lyra',orrin=id==='orrin'
   const root=new T.Group()
-  root.name='Warden'
+  root.name=id
   const mat=new T.MeshPhongMaterial({
     vertexColors:true,side:T.DoubleSide,shininess:39,specular:0x56637a
   })
@@ -818,17 +1085,17 @@ export function createHero() {
   model.scale.setScalar(1.071)
   const pose=joint(model,0,.95)
   const torso=joint(pose)
-  torso.scale.set(.87,1.012,.928)
+  torso.scale.set(lyra?.803:orrin?.993:.87,orrin?1.088:1.012,orrin?1.02:.928)
   const neck=joint(torso,0,.577)
   const head=joint(neck,0,.171,-.028)
-  head.scale.set(.851,.79,.814)
+  head.scale.set(orrin?.78:.851,orrin?.732:.79,.814)
   const grip=joint(pose)
-  makeTorso(torso,mat)
-  const eyes=makeFace(head,mat,glow)
+  const dial=id==='riven'?makeTorso(torso,mat):vestment(torso,mat,glow,id)
+  const eyes=makeFace(head,mat,glow,id)
   const hair=joint(head)
-  makeHair(hair,mat)
-  const scarves=[makeScarf(torso,mat,false),makeScarf(torso,mat,true)]
-  const limbs=[makeLimb(torso,pose,-1,mat),makeLimb(torso,pose,1,mat)]
+  const braid=makeHair(hair,mat,id,glow)
+  const scarves=id==='riven'?[makeScarf(torso,mat,false),makeScarf(torso,mat,true)]:[]
+  const limbs=[makeLimb(torso,pose,-1,mat,id),makeLimb(torso,pose,1,mat,id)]
   const {tip,base,charm,bloom,equip}=makeKey(grip,mat,glow)
   const wish=V(), attackHand=V(), counterGrip=new T.Quaternion()
   let phase=0, run=0, air=0, fall=0, chain=false
@@ -893,7 +1160,7 @@ export function createHero() {
       bank=.18*sin(PI*swing)
     }
     const spin=attack===4 ? -1.03*smooth(p,0,.19)+2*PI*smooth(p,.186,.851)+1.03*smooth(p,.78,1) : 0
-    const idleYaw=-.365+.036*sin(time*1.76)
+    const idleYaw=(lyra?-.531:orrin?-.207:-.365)+.036*sin(time*1.76)
     const rest=present*(1-run)*(1-air)
     const lean=-.329*walk-jump*(.116+.116*lift)-.16*cut-.185*cut*strike+.267*hit-.933*roll-.652*fall-.167*impact
     const turn=idleYaw*rest-.244*walk*(stride+.18*bounce)+twist*cut-.66*spell+(-.28+.61*secondJump)*jump
@@ -901,6 +1168,7 @@ export function createHero() {
     pose.position.x=-.028*rest+.029*walk*bounce
     pose.position.y=1.012+.006*breath*rest+walk*(.057*stride*stride-.082)-.076*impact
       -.075*cut-.069*strike*cut-.056*roll+rollLift-.414*fall+.041*hit
+    if(lyra)pose.position.y+=spell*(.133+.027*breath)
     pose.rotation.set(-2*PI*smooth(dodge,0,1),spin,.097*hit,'YXZ')
     torso.rotation.set(lean,turn,-.048*rest+.065*walk*bounce+bank*cut+.1*spell+(-.102+.258*secondJump)*jump,'YXZ')
     neck.rotation.set(-.052-lean*.72+.115*hit-.53*fall-1.08*roll,-turn*.79,-bank*.59*cut-.22*hit)
@@ -917,7 +1185,7 @@ export function createHero() {
       const leading=(s===1?1:0)
       // Solve each leg to the sole. The supporting foot stays level while
       // the hips dip on contact and the trailing knee folds into the stride.
-      const spread=s*(.142+.152*cut-.114*walk)+.041*rest
+      const spread=s*(.142+.152*cut-.114*walk+(lyra?-.133:orrin?.079:0)*rest)+.041*rest
       const forward=s*(.138+.192*cut)*(1-walk)+walk*(step*.546-knee*.152)-.046*rest
       const height=(pose.position.y/legScale-.115-walk*(.021+.293*knee)-.047*knee*walk*walk)/cos(spread)
       const flex=Math.acos(clamp((height*height+forward*forward-.441**2-.406**2)/(2*.441*.406),-.99,.998))
@@ -950,6 +1218,8 @@ export function createHero() {
         grip.position.copy(limb.reach(wish)).multiply(torso.scale).applyQuaternion(torso.quaternion)
       } else {
         wish.set(-.149,-.546+.014*breath,-.086)
+        if(lyra)wish.set(-.376,-.265+.066*breath,-.254)
+        if(orrin)wish.set(-.219,-.477+.018*breath,-.171)
         wish.lerp(attackHand.set(-.087,-.275+.131*stride,-.161-.407*stride-.035*bounce),walk)
         wish.lerp(attackHand.set(-.476,.052+.314*lift-.264*secondJump,-.192+.322*secondJump),jump)
         wish.lerp(attackHand.set(-.32,-.17,.35*twist),cut)
@@ -962,6 +1232,10 @@ export function createHero() {
     }
     let yaw=-.187-.816*walk-.563*jump-.415*spell-.021*breath-.046*walk*bounce
     let pitch=-.39+.083*walk+.051*stride*walk+(.304+.138*lift+.276*secondJump)*jump+.229*spell+.017*breath
+    if(lyra){
+      pitch+=.64*rest+.77*spell
+      yaw-=.31*rest
+    }
     yaw=mix(mix(yaw,slashYaw,cut),.037,roll)
     pitch=mix(mix(pitch,slashPitch,cut),-.062,roll)
     const tilt=.049+.32*walk+cut*(1.12-.33*strike)+.27*hit
@@ -970,9 +1244,11 @@ export function createHero() {
     charm.rotation.set(.05+.141*sin(time*3.1)+.907*run,0,.189*sin(time*3.83)+.39*cut*twist)
     charm.quaternion.premultiply(counterGrip)
     for(const scarf of scarves) scarf(time,flutter,trailing,air)
+    if(braid)braid(time,flutter,trailing,air)
+    if(dial)dial.rotation.z=-time*.218+twist*cut-.83*spell
     bloom.opacity=.52+.087*breath+.41*cut
     mat.emissive.setRGB(hit*.85,hit*.128,hit*.08)
   }
   update(0)
-  return { root, update, tip, base }
+  return { root, update, tip, base, head }
 }
