@@ -1,19 +1,30 @@
-import {assetUrl,hasSamples} from './assets.js'
+import {assetUrl} from './assets.js'
+import {FOLEY_URL} from './foley.js'
 import {createSoundscape} from './soundscape.js'
-import {createScore} from './score.js'
+import {createScore,musicFor} from './score.js'
 
 const cooldowns={hit:.062,heavy:.083,kill:.12,spawn:.28,select:.066,pickup:.086,
   hurt:.125,step:.122,approach:3,land:.18,danger:.6,shield:.17,quake:.27}
-const accents={portal:.45,burst:.55,heavy:.19,hurt:.2,victory:.5,defeat:.47}
-// Only the owner's optional edition layers in the mixed studio recordings.
-const levels={swing1:.45,swing2:.4,swing3:.47,swing4:.52,hit:.52,kill:.43,cast:.5,
-  dodge:.37,jump:.22,hurt:.43,pickup:.22,upgrade:.28,spawn:.4,victory:.47,defeat:.49,
-  step:.23,land:.39,approach:.34,portal:.62,burst:.55,perfect:.38,shield:.41}
+const accents={portal:.32,burst:.42,heavy:.13,hurt:.16,victory:.34,defeat:.36}
+
+async function decode(decoder,name){
+  const url=assetUrl(name)
+  for(let attempt=0;;attempt++){
+    try{
+      const response=await fetch(url)
+      if(!response.ok)throw Error('Missing audio '+name)
+      return await decoder.decodeAudioData(await response.arrayBuffer())
+    }catch(error){
+      if(attempt)throw error
+      await new Promise(resolve=>setTimeout(resolve,500))
+    }
+  }
+}
 
 export function createAudio(){
-  let ctx,master,music,impact,effects,score,ambience,rain,timer
-  let muted=false,realm=0,battle=false,boss=false
-  const samples=new Map(),last=new Map()
+  let ctx,master,music,impact,effects,score,ambience,timer,loadingBank
+  let muted=false,realm=0,battle=false,boss=false,victory=false,disposed=false
+  const last=new Map(),buffers=new Map()
   const mix={music:.86,effects:.88}
   try{
     for(const id in mix){
@@ -21,6 +32,27 @@ export function createAudio(){
       if(value!==null&&Number(value)>=0&&Number(value)<=1)mix[id]=Number(value)
     }
   }catch{}
+  // Decode the entrance and bank alongside the scene, without requiring
+  // autoplay permission. Bound memory to two tracks plus the sound bank.
+  const Decoder=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext
+  const decoder=Decoder&&new Decoder(2,1,32000)
+  function load(song){
+    const key='mix/'+song+'.mp3'
+    const request=buffers.get(song)||decode(decoder||ctx,key)
+    buffers.delete(song)
+    buffers.set(song,request)
+    if(buffers.size>2)buffers.delete(buffers.keys().next().value)
+    request.catch(()=>{if(buffers.get(song)===request)buffers.delete(song)})
+    return request
+  }
+  function bank(){
+    if(!loadingBank){
+      loadingBank=decode(decoder||ctx,FOLEY_URL.slice(1))
+      loadingBank.catch(()=>{loadingBank=null})
+    }
+    return loadingBank
+  }
+  const ready=decoder?Promise.allSettled([bank(),load('terminus')]):Promise.resolve()
   function level(id,v){
     if(!(id in mix)||!Number.isFinite(v))return
     mix[id]=Math.max(0,Math.min(1,v))
@@ -33,32 +65,17 @@ export function createAudio(){
     node.connect(target)
     return node
   }
-  function weather(){
-    if(rain)rain.gain.setTargetAtTime(!realm?.31:realm===1?.11:0,ctx.currentTime,.34)
+  function soundtrack(){
+    return score?.change(musicFor(realm,battle,boss,victory))
   }
-  async function load(name){
-    try{
-      const url=assetUrl('audio/'+name+'.mp3')
-      if(!url)return
-      const response=await fetch(url)
-      if(!response.ok)return
-      const buffer=await ctx.decodeAudioData(await response.arrayBuffer())
-      if(name==='rain'){
-        const source=ctx.createBufferSource()
-        source.buffer=buffer
-        source.loop=true
-        rain=bus(effects,0)
-        source.connect(rain)
-        weather()
-        source.start()
-      }else samples.set(name,buffer)
-    }catch{ /* The procedural mix is always present. */ }
+  function installBank(data){
+    if(disposed||ambience)return
+    ambience=createSoundscape(ctx,effects,data)
+    ambience.setRealm(realm)
   }
   function sequence(){
     if(ctx.state!=='running')return
-    const now=ctx.currentTime
-    score.update(now)
-    if(!muted)ambience.weather(now)
+    if(!muted)ambience?.tick(ctx.currentTime)
   }
   function unlock(){
     if(!ctx){
@@ -66,7 +83,7 @@ export function createAudio(){
       if(!Audio)return
       ctx=new Audio()
       const limit=ctx.createDynamicsCompressor()
-      limit.threshold.value=-8
+      limit.threshold.value=-6
       limit.knee.value=9
       limit.ratio.value=8
       limit.attack.value=.002
@@ -76,23 +93,18 @@ export function createAudio(){
       music=bus(master,mix.music)
       impact=bus(music,1)
       effects=bus(master,mix.effects)
-      score=createScore(ctx,impact)
-      ambience=createSoundscape(ctx,effects)
-      score.setRealm(realm)
-      ambience.setRealm(realm)
-      score.setBattle(battle,boss)
-      if(hasSamples)for(const name of ['rain',...Object.keys(levels)])load(name)
-      timer=setInterval(sequence,60)
-      sequence()
+      score=createScore(ctx,impact,load)
+      timer=setInterval(sequence,250)
     }
+    if(!ambience)bank().then(installBank,()=>{})
     if(['suspended','interrupted'].includes(ctx.state))ctx.resume().catch(()=>{})
+    return soundtrack()
   }
   function play(name,pan=0,interval=0){
     if(!ctx||muted)return
     const now=ctx.currentTime
     if(now-(last.get(name)??-9)<(cooldowns[name]??.041))return
     last.set(name,now)
-    const pitch=.966+Math.random()*.068
     const duck=accents[name]
     if(duck){
       const gain=impact.gain
@@ -100,35 +112,28 @@ export function createAudio(){
       gain.setTargetAtTime(1-duck,now,.018)
       gain.setTargetAtTime(1,now+duck*.59,.19)
     }
-    ambience.play(name,now,pitch,pan,interval)
-    if(hasSamples){
-      const key=name==='heavy'?'hit':name
-      if(samples.has(key)){
-        const clip=ctx.createBufferSource(),stereo=ctx.createStereoPanner()
-        clip.buffer=samples.get(key)
-        clip.playbackRate.value=pitch*(name==='heavy'?.8:1)
-        stereo.pan.value=pan
-        clip.connect(stereo).connect(bus(effects,levels[key]))
-        clip.start(now)
-      }
-    }
+    ambience?.play(name,now,pan,interval)
   }
   return {
-    unlock,play,level,mix,
+    unlock,play,level,mix,ready,
+    prepareBattle(guardian=false){
+      if(ctx&&!muted)load(musicFor(realm,true,guardian))
+    },
+    get song(){return score?.title||musicFor(realm,battle,boss,victory)},
     setRealm(id){
       realm=id
-      score?.setRealm(id)
-      ambience?.setRealm(id)
-      weather()
+      battle=boss=victory=false
+      ambience?.setRealm(realm)
+      return soundtrack()
     },
-    setBattle(active,guardian=false){
-      battle=active;boss=guardian
-      score?.setBattle(active,guardian)
+    setBattle(active,guardian=false,won=false){
+      battle=active;boss=guardian;victory=won
+      return soundtrack()
     },
     setMuted(value){
       muted=!!value
       if(ctx)master.gain.setTargetAtTime(muted?0:.93,ctx.currentTime,.017)
     },
-    dispose(){clearInterval(timer);score?.dispose();ctx?.close()}
+    dispose(){disposed=true;clearInterval(timer);score?.dispose();buffers.clear();ctx?.close()}
   }
 }

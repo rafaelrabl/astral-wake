@@ -4,9 +4,12 @@ import { tmpdir } from 'node:os'
 import { join,resolve } from 'node:path'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
+import {Campaign} from '../src/campaign.js'
+import {slot} from '../src/progress.js'
 const publicBuild=process.argv.includes('--public-offline')
 const portable=publicBuild || process.argv.includes('--offline')
 const live=process.argv.includes('--live')
+const firstRun=process.argv.includes('--first-run')
 const rooftops=process.argv.includes('--roofs')
 const server=portable||live?null:await preview({preview:{host:'127.0.0.1',port:0}})
 const browser = await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
@@ -117,6 +120,9 @@ try{
     await page.waitForSelector('#load',{state:'hidden',timeout:30000})
     await page.waitForTimeout(500)
     await shot('astral')
+    assert.equal(await page.locator('#portals .destination').count(),0)
+    assert.equal(await page.textContent('header h1'),'Starfall Arcade')
+    assert.equal(await page.textContent('#goal'),'Reach Eclipse Square')
     await page.keyboard.press('Escape')
     await page.waitForSelector('#menu button')
     await page.waitForTimeout(380)
@@ -138,6 +144,8 @@ try{
     await shot('astral-patrol')
     await page.keyboard.down('j')
     await page.waitForSelector('#blade[data-id="ember"]',{timeout:60000})
+    assert(await page.isVisible('[data-action=burst].ready'))
+    assert.equal(await page.locator('#portals .destination').count(),0)
     await page.keyboard.up('j')
     await shot('astral-solstice')
     await page.keyboard.press('r')
@@ -147,15 +155,16 @@ try{
     await page.waitForSelector('#blade[data-id="ember"]')
     await page.keyboard.press('Escape')
     await page.click('[data-op=resume]')
-    // Return along the tracks. Use the actual left-hand gate in a fresh
-    // city so the test doesn't depend on where the last melee lunge ended.
+    // Walk the whole city on a fresh save or take the unlocked shortcut.
+    if(!firstRun)await page.evaluate(([key,save])=>localStorage.setItem(key,JSON.stringify({save})),[slot,new Campaign(1).save()])
     await page.reload()
     await page.waitForSelector('#load',{state:'hidden'})
     await page.keyboard.down('w')
-    await page.keyboard.down('a')
-    await page.waitForFunction(()=>document.querySelector('header h1').textContent==='Eclipse Square')
+    if(!firstRun)await page.keyboard.down('a')
+    await page.waitForFunction(()=>document.querySelector('header h1').textContent==='Eclipse Square',null,{timeout:85000})
     await page.keyboard.up('w')
-    await page.keyboard.up('a')
+    if(!firstRun)await page.keyboard.up('a')
+    if(firstRun)assert.equal(await page.locator('#portals .destination').count(),0)
     await page.waitForSelector('#crossing',{state:'hidden'})
     await page.waitForFunction(()=>document.querySelector('#goal').textContent.includes('rift'))
     await shot('astral-square')
@@ -202,6 +211,12 @@ try{
       else{
         assert.equal(await page.isVisible('#overlay'),false)
         assert(await page.isVisible('.destination[data-to="1"]'))
+        if(firstRun){
+          const save=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).save,slot)
+          assert.equal(save.id,1)
+          assert.equal(save.arriving,true)
+          console.log('Vesper opened the first gate and saved the prologue reward')
+        }
       }
     }
     await page.keyboard.press('Escape')

@@ -215,3 +215,35 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Music
+
+Recordings by Scott Buckley (www.scottbuckley.com.au), released under
+Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+For Astral Wake each recording was excerpted, crossfaded into a loop,
+level-matched and encoded as a 128 kbps stereo MP3. The times below give
+the approximate start in the full mix and the length of the game edit.
+
+Terminus (69.19 s, 101.05 s)
+https://www.scottbuckley.com.au/library/terminus/
+Goliath (90.32 s, 130.67 s)
+https://www.scottbuckley.com.au/library/goliath/
+Into The Wilds (34.68 s, 128 s)
+https://www.scottbuckley.com.au/library/into-the-wilds/
+Pathfinder (75.70 s, 113.78 s)
+https://www.scottbuckley.com.au/library/pathfinder/
+I Walk With Ghosts (43 s, 117 s)
+https://www.scottbuckley.com.au/library/i-walk-with-ghosts/
+Hiraeth (16 s, 96 s)
+https://www.scottbuckley.com.au/library/hiraeth/
+Penumbra (70 s, 105 s)
+https://www.scottbuckley.com.au/library/penumbra/
+Born Of The Sky (92 s, 68 s)
+https://www.scottbuckley.com.au/library/born-of-the-sky/
+
+Sound effects
+
+The sound bank features edited CC0 recordings and designed effects.
+https://github.com/rafaelrabl/astral-wake/blob/main/docs/foley.md

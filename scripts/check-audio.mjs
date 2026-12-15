@@ -4,15 +4,37 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {writeFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
-// Exercise the actual public mixer and sequencer in Chrome, scheduling cues
+import {FOLEY_URL,FOLEY} from '../src/foley.js'
+import {tracks} from '../src/score.js'
+// Exercise the actual public mixer and recordings in Chrome, scheduling cues
 // against the audio clock without recording the system or using a microphone.
-const [{output}]=await build({configFile:false,logLevel:'error',define:{__HAS_SAMPLES__:'false'},
+const [{output}]=await build({configFile:false,logLevel:'error',
   build:{write:false,target:'esnext',lib:{name:'sound',entry:'src/audio.js',formats:['iife']}}})
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
   const page=await browser.newPage()
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  const expected=new Set([FOLEY_URL,...tracks.map(t=>'/mix/'+t+'.mp3')]),loaded=new Set()
+  await page.route('https://audio.test/**',route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path==='/')return route.fulfill({contentType:'text/html',body:'<title>Mix</title>'})
+    if(!expected.has(path))return route.abort()
+    loaded.add(path)
+    return route.fulfill({path:'public'+path,contentType:'audio/mpeg'})
+  })
+  await page.goto('https://audio.test/')
+  await page.evaluate(async({url,cues})=>{
+    const decoder=new OfflineAudioContext(2,1,32000)
+    const bank=await decoder.decodeAudioData(await (await fetch(url)).arrayBuffer())
+    const pcm=bank.getChannelData(0)
+    for(const [name,[start,duration,gain]] of Object.entries(cues)){
+      if(start+duration>bank.duration+.001)throw Error('Missing audio for '+name)
+      let peak=0
+      for(let i=Math.ceil(start*32000);i<(start+duration)*32000;i++)peak=Math.max(peak,Math.abs(pcm[i]*gain))
+      if(!(peak>.002&&peak<1))throw Error(name+' at peak '+peak)
+    }
+  },{url:FOLEY_URL,cues:FOLEY})
   await page.addScriptTag({content:output[0].code})
   const result=await page.evaluate(async()=>{
     const hz=44100
@@ -21,18 +43,20 @@ try{
     window.setInterval=f=>ticks.push(f)
     window.AudioContext=function(){return render}
     const audio=window.sound.createAudio()
+    await audio.ready
+    await audio.unlock()
     const events={
-      0:()=>audio.unlock(),32:'step',37:'step',42:'step',47:'approach',56:'portal',
+      0:'arrival',5:'step',9:'step',14:'spawn',16:'step',20:'step',25:'swing1',28:'hit',32:'swing2',34:'heavy',37:'kill',47:'approach',56:'portal',
       63:()=>audio.setRealm(1),92:'jump',105:'land',
-      128:()=>{audio.setBattle(true);audio.play('spawn')},
+      128:()=>{audio.play('spawn');return audio.setBattle(true)},
       151:'swing1',154:'hit',157:'swing2',160:'hit',163:'swing3',166:'hit',169:'swing4',173:'heavy',
       181:'dodge',189:'cast',197:'kill',215:'perfect',226:'burst',240:'shield',
       252:()=>audio.setBattle(true,true),287:'danger',306:'quake',341:'victory',
-      342:()=>audio.setBattle(false),379:()=>audio.setMuted(true),395:()=>audio.setMuted(false)
+      342:()=>audio.setBattle(false,false,true),379:()=>audio.setMuted(true),395:()=>audio.setMuted(false)
     }
-    const step=i=>render.suspend(.06*i).then(()=>{
+    const step=i=>render.suspend(.06*i).then(async()=>{
       const f=events[i]
-      if(typeof f==='function')f()
+      if(typeof f==='function')await f()
       else if(f)audio.play(f)
       render.resume()
       ticks.forEach(cb=>cb())
@@ -63,6 +87,7 @@ try{
   const file=join(tmpdir(),'aw-mix.pcm')
   await writeFile(file,Buffer.from(result.data,'base64'))
   console.log(file,result.stats)
+  assert.equal(loaded.size,6)
   assert.deepEqual(errors,[])
   assert(result.stats.every((st,i)=>st.peak<1&&(i===5?st.dB<-70:st.dB>-55)))
 }finally{await browser.close()}

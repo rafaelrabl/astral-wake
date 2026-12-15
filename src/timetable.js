@@ -67,7 +67,10 @@ export function railMenu(type,run){
   if(type==='journey'){
     const active=run.inStreet||run.phase==='battle'
     const hero=cast.find(c=>c.id===run.hero)
-    const message=n?(journal.tickets.includes(n)?map.memory:map.clue):'From Starfall Station, head straight down the tracks to play the prologue. The right portal leads to the story. The left takes you to the arena.'
+    const message=n?(journal.tickets.includes(n)?map.memory:map.clue):
+      run.exit?'Walk through the gate in Eclipse Square to board the train.':
+      !run.gates.length?'Follow the tracks to Eclipse Square. Defeat Vesper to board the last train.':
+      'At Starfall Station, take the right portal to continue your journey or the left one for a quick battle. Head straight ahead to replay the prologue.'
     const done=run.phase==='free'
     const summary=n?(done?(n===5?ending(journal.tickets):map.end):map.line):'A train lost eleven years ago has pulled into Starfall Arcade. Riven’s sister is still at the wheel.'
     return '<div class="rail-top">'+label(n?'Chapter '+roman[n]+'  /  The Last Train':'Starfall Station',n?map.name:'The Last Train')+stamp+'</div>'+
@@ -80,7 +83,7 @@ export function railMenu(type,run){
       return '<button style="--ink:'+c.color+'" '+(locked||active?'disabled':'data-op="hero-'+c.id+'"')+' aria-pressed="'+(run.hero===c.id)+'"><b>'+c.name+'</b><small>'+(locked?'Clear '+roman[c.unlock]:c.title)+'</small></button>'
     }).join('')+'</div><p class="ability"><b style="color:'+hero.color+'">'+hero.power+'</b> · '+hero.trait+(active?' Switch between fights.':'')+'</p>'+
     (n?'<h3>'+(done?'Line restored':map.voice)+'</h3><p class="travel-hint">'+summary+'</p><p class="travel-hint">Gold gates at cleared stations lead home. You keep your checkpoint in each world.</p>':
-    '<h3>Station gates</h3><p class="travel-hint">Defeat guardians to open more portals around the plaza. Step into a gate to revisit that world. Your progress saves at each station.</p><div class="board">'+download+'</div>')+
+    (run.gates.length?'<h3>Station gates</h3><p class="travel-hint">Defeat guardians to open more portals around the plaza. Step into a gate to revisit that world. Your progress saves at each station.</p>':'<h3>Across the rooftops</h3><p class="travel-hint">Double jump onto the gold awnings. Follow the violet light to find a hidden blade.</p>')+'<div class="board">'+download+'</div>')+
     '</section></div><div class="rail-foot"><span>'+(n?'Travel time  '+clock(run.clock)+'  ·  '+min(5,run.cleared.size)+'/5 stations lit  ·  '+run.kills+' defeated':journal.cleared+' / 5 worlds cleared')+'</span>'+key('back','Back',true)+'</div>'
   }
   if(type==='defeat'&&n)return label(map.name,'Missed connection')+

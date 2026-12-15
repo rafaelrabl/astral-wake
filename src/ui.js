@@ -158,7 +158,8 @@ export function drawHUD(run,camera,input){
   set(shardCount,run.realm?journal.tickets.length:run.taken.size)
   set($('#shards .max'),'/ '+(run.realm?5:shards.length))
   $('#shards').title=run.realm?'Lost tickets · Find all five':'Star shards · Each grants +5 max HP'
-  line.hidden=run.inStreet||(!explore&&run.phase!=='free')
+  const opening=!run.realm&&!run.gates.length&&!run.unlocked.has('ember')&&!run.wave
+  line.hidden=opening||run.inStreet||(!explore&&run.phase!=='free')
   set(line.querySelector('span'),run.realm?'Map  ·  '+roman[run.realm]:'Party')
   set(line.querySelector('kbd'),input.pad?'Select':'T')
   map.hidden=!run.realm||!(explore||run.exit)
@@ -192,6 +193,7 @@ export function drawHUD(run,camera,input){
   }
   set(bladeButton.querySelector('kbd'),input.pad?'RB':'R')
   set($('#move-key'),input.pad?'LS':'WASD')
+  $('#hud').classList.toggle('opening',opening)
   tip.hidden=(input.touch&&!input.pad)||!!run.realm
   set(lookHelp,input.pad?'Right stick to look':input.mouseLook?'Move to look · C for cursor':'Click once to look')
   touchHelp.hidden=!input.touch||input.pad||!!run.realm
@@ -230,6 +232,7 @@ function pauseScreen(run,input,sound){
     return '<label>'+title+'<input type="range" min="0" max="100" data-mix="'+key+'" value="'+v+'"><output>'+v+'%</output></label>'
   }).join('')
   const advice=run.realm?(run.hazardTip||'Land hits to charge your burst. Use it to clear incoming shots.'):district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
+  const song=sound.song.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
   return `<div class="pause-head">
     ${$('.crest').outerHTML}
     <div><div class="eyebrow">${atStation(run)?'Starfall Station':run.area}</div><h2 id="menu-title">Paused</h2></div>
@@ -252,6 +255,7 @@ function pauseScreen(run,input,sound){
     </section>
   </div>
   <div class="mix">${levels}</div>
+  <div class="now-playing">♫ &nbsp;${song} &nbsp;·&nbsp; <a href="https://www.scottbuckley.com.au/library/" target="_blank" rel="noopener">Scott Buckley</a> &nbsp;·&nbsp; <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> &nbsp;·&nbsp; Game edit</div>
   <div class="pause-foot"><p>${advice}</p><button data-op="journey">${run.realm?'Map & party':'Party'}</button>${route}${run.realm?'':'<button data-op="explore">New run</button>'}</div>`
 }
 export function closeMenu(){overlay.hidden=true;menu.innerHTML=''}

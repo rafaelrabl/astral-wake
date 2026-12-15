@@ -4,15 +4,21 @@
 
 Eleven years after the last train disappeared, Riven hears his sister call his stop. She’s still driving.
 
-An original action RPG built with Astra 6.3. Walk into a portal at **Starfall Station**. The name above each gate tells you where it leads.
+An original action RPG built with Astra 6.3. Start running down **Starfall Arcade** and watch the sky. Hold **J** to chain strikes. Clear the first patrol to earn Solstice and charge your burst, then press **V** near the next group.
+
+![A comet over Starfall Arcade](screenshots/first-light.webp)
+
+Follow the gold marker to **Eclipse Square**. Beat Vesper to open the first gate to **The Drowned Line**. Your equipment and powers are saved as soon as the gate appears. If you have an existing campaign, [replay the opening](https://astral-wake.vercel.app/?prologue) or choose **New run** in the city pause menu. Your campaign checkpoint stays intact.
+
+## Returning to Starfall Station
 
 ![The portals at Starfall Station](screenshots/starfall-arcade.webp)
 
-| From the starting point | Where it takes you |
+| After the prologue | Where it takes you |
 | --- | --- |
 | Right portal · W + D | Begin the story or resume your latest checkpoint |
 | Left portal · W + A | Go straight to Eclipse Square for a quick fight |
-| Straight down the tracks · W | Play the prologue and earn blades and powers to take into the campaign |
+| Straight down the tracks · W | Replay the city fights and climb the rooftops |
 | Around the sides and behind you | Revisit other worlds as you unlock them |
 
 After a guardian falls, walk through the new portal to continue. Gold gates at the arrival platform and cleared stations take you back to Starfall Station. **T** opens the map and party panel. You can keep moving while the story plays.
@@ -47,9 +53,15 @@ Each guardian has a different challenge at half health. Follow the prompts to li
 
 The game saves after stations, tickets and springs. On your next visit, walk through the portal marked **Continue**. Retrying restores health and burst and reduces incoming damage until you clear a station. Each world has its own checkpoint. Your tickets and unlocked heroes stay with you when you replay a cleared world.
 
+## Soundtrack
+
+The first key press or tap starts the score. The opening track continues through street patrols. Each world crossfades between exploration, combat and guardian themes, with a separate victory cue. The music picks up where you left off when you return to a fight. Pause to see the track title and change music and effects levels independently.
+
+Music by [Scott Buckley](https://www.scottbuckley.com.au/library/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game uses edited loops of *Terminus*, *I Walk With Ghosts*, *Hiraeth*, *Penumbra*, *Into The Wilds*, *Pathfinder*, *Goliath* and *Born Of The Sky*. See the [track links and edit notes](public/THIRD_PARTY_NOTICES.txt) and [sound effect sources](docs/foley.md).
+
 ## Offline play
 
-Use a current WebGL 2 browser. The first key press or click starts the audio. After you load the game online, supported browsers keep a copy for offline play. Use the browser’s install option where available. You can also [download the entire game as one HTML file](https://github.com/rafaelrabl/astral-wake/raw/refs/heads/main/docs/index.html) and open it locally in Chrome.
+Use a current WebGL 2 browser. The opening track and effects load alongside the city. Other tracks load as you play. Supported browsers also save an offline copy in the background once per release unless Data Saver is enabled. Use the browser’s install option where available. You can also [download the entire game with recordings as one HTML file](https://astral-wake.vercel.app/Astral-Wake.html) and open it locally in Chrome.
 
 Progress is stored in this browser on this device. Clearing site data removes it. A downloaded file has separate storage from the website and some browsers restrict saves for local files.
 
@@ -97,10 +109,6 @@ On touchscreens, drag the left half to move and the right half to turn. Tap or h
 
 For a standard gamepad, use the left stick to move and the right to look. **X** attacks, **Y** casts, **A** jumps, **B** dodges, **LB** locks on, **RB** changes blades and **RT** triggers a burst. **Start** pauses and **Select** opens the map and party panel. Navigate menus with the D-pad or left stick, **A** to choose and **B** to go back.
 
-## Sound
-
-The score changes with the world and the fight. Each arrangement has quieter passages for exploration, a battle variation and a guardian section. The sound effects use stereo positioning, with different footsteps and environments across the five chapters. Adjust **Music** and **Effects** independently in the pause screen. These settings are stored in the browser.
-
 ## Development
 
 The game uses Three.js, Web Audio and Vite. Run the following in the project directory with Node.js 22.12 or newer.
@@ -119,6 +127,7 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `node scripts/check.mjs --public-offline --roofs` | Climb the canopies, unlock Nightfall and defeat the rooftop sentries in Chrome |
 | `node scripts/check.mjs --public-offline --camera` | Test mouse-look, combat and cursor release in Chrome |
 | `node scripts/check.mjs --live` | Test the Vercel production site |
+| `node scripts/check-opening.mjs` | Test the playable opening, actual sound playback and returning player flow. Add `--live` for production |
 | `node scripts/pace.mjs` | Simulate five chapters with four starting builds |
 | `node scripts/check-line.mjs` | Test boarding, resume, all five settings and combat in Chrome. Add `--live` for production |
 | `node scripts/check-line.mjs --express` | Test a skyrail launch and landing in Chrome |
@@ -144,4 +153,4 @@ The Chrome check drives gameplay with real inputs and captures screenshots in th
 - `src/city.js`, `src/world.js`, `src/rain.js` and `src/eclipse.js` build the world and boss arena.
 - `src/input.js`, `src/ui.js` and `src/style.css` provide controls and the HUD.
 
-The 3D models and animation were built for this game. The public version synthesizes the music, weather and combat cues live with Web Audio. See [ART.md](ART.md) for image prompts and [third-party notices](public/THIRD_PARTY_NOTICES.txt) for the Three.js and font licenses.
+The 3D models and animation were built for this game. Both editions use Web Audio to play recordings from `public/mix`. See [ART.md](ART.md) for image prompts and [third-party notices](public/THIRD_PARTY_NOTICES.txt) for music, Three.js and font licenses.

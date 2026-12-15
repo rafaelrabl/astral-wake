@@ -445,6 +445,10 @@ h2{font:600 clamp(28px,4vw,52px) Cinzel,serif;letter-spacing:1px;margin:10px 0 1
 .mix label{flex:1;display:flex;gap:8px;align-items:center}
 .mix input{flex:1;min-width:0;width:60px;accent-color:#ffdc91;cursor:pointer}
 .mix output{min-width:33px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.now-playing{font-size:12px;color:#b1c7d9;margin:-5px 0 12px;line-height:1.55}
+.now-playing a{color:#f3dbac;text-underline-offset:3px}
+.opening .jump-note{display:none!important}
+.opening #waypoint:not(.left):not(.right) span{display:none}
 .legend span:last-child:before{content:'◎';color:#ffe6b7}
 @media(max-width:640px),(max-height:490px){
   .destination{min-width:112px;padding:4px 11px 6px}

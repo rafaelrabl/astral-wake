@@ -20,9 +20,38 @@ function walk(run,target,until){
   assert.fail('Failed to reach '+[target.x,target.z]+' from '+[run.p.x,run.p.z])
 }
 
+test('the first run is a continuous city chase with no travel triggers before Vesper falls',()=>{
+  const record=empty(),r=new Run()
+  assert.deepEqual(cityGates(record),[])
+  for(let i=0;i<120&&!r.inStreet;i++){
+    assert.deepEqual(gatesFor(r,record),[])
+    r.step(frame,{mag:1,direction:0,press:new Set()},0)
+  }
+  assert.equal(r.patrol.name,'Arcade')
+  r.clearStreet(true)
+  assert.equal(r.charge,100)
+  assert.deepEqual(gatesFor(r,record),[])
+  r.phase='battle'
+  assert.deepEqual(gatesFor(r,record),[])
+  completeJourney(record,r)
+  r.phase='free'
+  assert.equal(gatesFor(r,record)[0].z,-12)
+  const saved=reload(record)
+  assert.equal(saved.save.blade,'ember')
+  assert.equal(saved.save.arriving,true)
+  assert.deepEqual(cityGates(saved).map(g=>g.id),[1,-1])
+  const replay=new Run()
+  replay.prologue=true
+  assert.deepEqual(gatesFor(replay,saved),[])
+  replay.phase='free'
+  assert.equal(gatesFor(replay,saved)[0].id,1)
+  // Replaying the prologue cannot replace an existing campaign.
+  remember(saved,new Campaign(1,undefined,{cleared:[1],checkpoint:1}).save())
+  completeJourney(saved,r)
+  assert.equal(saved.save.checkpoint,1)
+})
 test('the tracks remain a direct route and every unlocked doorway is reachable without hitting the patrol',()=>{
-  const record=empty(),first=cityGates(record)
-  assert.deepEqual(first.map(g=>g.id),[1,-1])
+  const record=empty()
   record.cleared=5
   const doors=cityGates(record)
   assert.equal(doors.length,6)

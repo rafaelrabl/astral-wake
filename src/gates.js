@@ -3,12 +3,14 @@ import {Campaign,loadout} from './campaign.js'
 
 const {PI,sin,cos}=Math
 const colors=[0xffbd5e,0x52dfff,0xff76bd,0xffb13e,0xabbaff,0xff592e]
-export const atStation=run=>!run.realm&&run.p.z>95&&!run.inStreet
+export const stationOpen=record=>!!(record.save||record.cleared||record.routes?.[1])
+export const atStation=run=>!run.realm&&run.p.z>95&&!run.inStreet&&!!run.gates?.length
 const door=(id,x,z,yaw,tag,title,hue)=>({id,x,z,yaw,tag,title,hue,y:3})
 const home=(x,z,a)=>door(0,x,z,a,'Return','Starfall Station',colors[0])
 const story=(id,x,z,yaw,tag)=>door(id,x,z,yaw,tag+'  ·  '+roman[id],chapters[id].name,colors[id])
 export const destination=record=>record.save?.id??Math.min(5,record.cleared+1)
 export function cityGates(record){
+  if(!stationOpen(record))return []
   const first=destination(record)
   const gates=[story(first,5.25,97.75,-PI/4,record.save?'Continue':record.cleared>=5?'Replay':'Main story'),
     door(-1,-5.25,97.75,PI/4,'Quick battle','Eclipse Square',0xb885ff)]
@@ -22,10 +24,11 @@ export function cityGates(record){
 
 export function gatesFor(run,record){
   if(!run.realm){
+    if(run.prologue&&run.phase!=='free')return []
     const gates=cityGates(record)
     if(run.phase==='free'){
       const id=destination(record)
-      gates.unshift(story(id,0,-12,0,record.save?'Continue':'Main story'))
+      gates.unshift(story(id,0,-12,0,record.save?.arriving?'Next world':record.save?'Continue':'Main story'))
     }
     return gates
   }
@@ -64,6 +67,12 @@ export function remember(record,save){
 }
 export function completeJourney(record,run){
   const id=run.realm
+  // Save the prologue reward as soon as the first gate appears. A reload
+  // before crossing it must not cost a new player the earned loadout.
+  if(!id){
+    if(!stationOpen(record))remember(record,{...new Campaign(1,undefined,loadout(run)).save(),arriving:true})
+    return
+  }
   record.cleared=Math.max(record.cleared,id)
   record.routes??={}
   delete record.routes[id]

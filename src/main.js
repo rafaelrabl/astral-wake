@@ -12,7 +12,8 @@ import {createHero} from './hero.js'
 import {createFoe} from './foes.js'
 import {createCity} from './city.js'
 import {createEclipse} from './eclipse.js'
-import {obstruction} from './district.js'
+import {obstruction,patrols} from './district.js'
+import {createArrival} from './arrival.js'
 import {makeWorld,shards,ground,approachAngle} from './world.js'
 import {createFx,shadow,telegraph,emitSprite} from './fx.js'
 import {createAudio} from './audio.js'
@@ -50,6 +51,7 @@ function resize(){
 }
 window.addEventListener('resize',resize)
 resize()
+const audio=createAudio()
 const world=await makeWorld(scene)
 const buildings=new T.Group()
 scene.add(buildings)
@@ -79,11 +81,10 @@ function bearer(id){
 }
 const shade=shadow(scene,1)
 const fx=createFx(scene,hero)
-const audio=createAudio()
 const doors=makeDoors(scene,audio)
 const trials=createTrials(scene)
 const introduced=new Set()
-let transit,stepDistance=0,exitDelay=0
+let transit,stepDistance=0,exitDelay=0,arrival,arrivalTime
 let muted=false
 try{muted=localStorage.getItem('aw-muted')==='1'}catch{}
 function setSound(m){
@@ -100,8 +101,9 @@ let yaw=0,pitch=.13,orbit=0,zoom=0,camY=0,camX=0,camZ=13,battle=0
 const hitLight=new T.PointLight(0xa6f4ff,0,6)
 scene.add(hitLight)
 const foeModels=new Map(),balls=new Map(),pool=[]
-function newRun(atSquare=false,save=null){
+function newRun(atSquare=false,save=null,prologue=false){
   run=new Run(city.colliders,event)
+  run.prologue=prologue
   if(atSquare){
     run.restoreSquare(save)
     Object.assign(run.p,{x:0,z:13,y:0})
@@ -125,6 +127,7 @@ function depart(id,save={},retry=false){
   if(retry){run.p.hp=run.p.max;run.charge=100;run.secondChance=true}
   resetWorld()
   autosave()
+  audio.prepareBattle(run.cleared.size===5)
   if(!retry&&(!save.id||save.arriving))callout(run.map.voice,run.map.line)
   else toast(retry?'Signal restored · Burst ready':'Journey resumed')
 }
@@ -161,10 +164,8 @@ function travel(dt){
 }
 function afterGuardian(){
   const {realm,map,p}=run
-  if(realm){
-    completeJourney(journal,run)
-    persist()
-  }
+  completeJourney(journal,run)
+  persist()
   run.phase='free'
   run.encounter=run.trial=null
   run.foes.length=0
@@ -183,7 +184,10 @@ function afterGuardian(){
   pitch=.12
 }
 function resetWorld(){
+  arrival?.dispose()
+  arrival=null
   doors.refresh(run,journal)
+  arrivalTime=!run.realm&&!run.gates.length&&run.p.z>95?0:null
   exitDelay=.55
   stepDistance=0
   $('#toast').textContent=''
@@ -197,9 +201,8 @@ function resetWorld(){
     land=run.realm
     landscape=land?createRealm(realms,run.map,world.onyx):null
     scene.fog=landscape?.fog||world.fog
-    audio.setRealm(land)
   }
-  audio.setBattle(false)
+  audio.setRealm(land)
   yaw=camX=camY=battle=zoom=freeze=slow=shake=orbit=followTime=0
   camX=run.p.x;camZ=run.p.z
   if(run.realm){
@@ -235,11 +238,11 @@ function onMenu(action){
   }
   if(action==='retry')depart(checkpoint.id,checkpoint,true)
   if(action.startsWith('equip-'))run.equip(action.slice(6))
-  if(action==='explore')newRun()
+  if(action==='explore')newRun(false,null,true)
   if(action==='restart'){
     const arena=run.wave>0||(!run.p.dead&&run.p.z<19.5)
     if(arena&&!run.squareSave)run.saveSquare()
-    newRun(arena,run.squareSave)
+    newRun(arena,run.squareSave,run.prologue)
     if(arena&&action==='restart'){run.p.z=camZ=-1.42;run.startWave()}
   }
   if(/^[012]$/.test(action))run.choose(Number(action))
@@ -356,6 +359,7 @@ function event(name,data){
       break
     case 'station':
       doors.refresh(run,journal)
+      if(run.cleared.size===5)audio.prepareBattle(true)
       audio.play('pickup')
       if([1,4].includes(run.cleared.size))callout(run.map.voice,radio[run.realm][run.cleared.size===1?0:1])
       if(run.cleared.size===1)toast((input.pad?'LB':'Q')+' faces the next stop · Follow the gold marker')
@@ -368,7 +372,9 @@ function event(name,data){
       break
     case 'patrol':
       audio.setBattle(true);audio.play('spawn');steer=0
-      toast(data.name+'   ·   Ambush')
+      if(data===patrols[0])toast('Hold '+(input.pad?'X':input.touch?'Attack':input.mouseLook?'left click':'J')+' to chain strikes')
+      else if(data===patrols[1]&&run.charge===100)toast((input.pad?'RT':input.touch?'Tap Burst':'V')+'  ·  Unleash '+cast.find(c=>c.id===run.hero).power)
+      else toast(data.name+'   ·   Ambush')
       break
     case 'safe':
       audio.setBattle(false);followTime=0
@@ -401,6 +407,7 @@ function event(name,data){
     case 'wave':
       $('#radio').textContent=''
       showWave(data,run)
+      if(!run.realm&&data===2)audio.prepareBattle(true)
       audio.setBattle(true,run.realm?run.encounter.index===6:data===3);audio.play('spawn')
       if(!run.realm&&data===1){fx.burst(0,1.4,-5,0xa456ff,70,6,.43,-5);fx.ring(0,0,-5,0x9752ff,7,.6)}
       orbit=0;followTime=0
@@ -470,8 +477,8 @@ function event(name,data){
     case 'low': toast('Need '+run.cost+' MP');break
     case 'lock':
       if(!data&&run.live.length===0){
-        if(run.realm||atStation(run)||run.exit){
-          const goal=run.exit||(run.realm?run.waypoint:run.gates[0])
+        if(run.phase==='explore'||run.exit){
+          const goal=run.exit||(atStation(run)?run.gates[0]:run.waypoint)
           yaw=Math.atan2(p.x-goal.x,p.z-goal.z)
           pitch=run.onStairs?.3:.12;orbit=1.2
         }else toast('No target in range')
@@ -484,7 +491,7 @@ function event(name,data){
       break
     case 'return':toast('Returned to safety');break
     case 'choice':case 'victory':case 'defeat':
-      audio.setBattle(false);audio.play(name==='choice'?'upgrade':name)
+      audio.setBattle(false,false,name==='victory');audio.play(name==='choice'?'upgrade':name)
       if(name==='victory'){afterGuardian();break}
       openMenu(name)
       break
@@ -582,7 +589,8 @@ function frameCamera(dt){
   camY+=(max(-.4,p.y)-camY)*damp(run.ride?16:6.7)
   const focus=1.82+.26*battle
   const plaza=street?max(0,min(1,(p.z-93)/10)):0
-  const dist=(5.84+plaza*1.95+battle*1.66+zoom+max(0,min(2.35,(1-camera.aspect)*4)))
+  const approach=arrivalTime===null?0:max(0,1-arrivalTime/1.35)**2
+  const dist=(5.84+plaza*(1.95-1.42*approach)+battle*1.66+zoom+max(0,min(2.35,(1-camera.aspect)*4)))
   const tilt=pitch+.175*battle-plaza*.033
   const radius=dist*cos(tilt)
   const right=(1-battle)*(1-plaza*.9)*min(.88,camera.aspect*.53)
@@ -600,10 +608,14 @@ function frameCamera(dt){
   camera.position.x+=(Math.random()-.5)*shake
   camera.position.y+=(Math.random()-.5)*shake
   shake*=Math.exp(-dt*14)
-  camera.fov=54+plaza*min(49,max(0,(1.06-camera.aspect)*67))+(run.ride?12:0)+2*battle+(1-chaseDistance)*24+(p.dodge?sin(p.dodge*Math.PI)*4:0)
+  const rush=arrivalTime===null?0:sin(Math.PI*min(1,arrivalTime/1.55))
+  camera.fov=54+5*rush+plaza*min(49,max(0,(1.06-camera.aspect)*67))+(run.ride?12:0)+2*battle+(1-chaseDistance)*24+(p.dodge?sin(p.dodge*Math.PI)*4:0)
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
-newRun()
+// A returning player can replay the opening without erasing any checkpoints.
+newRun(false,null,new URLSearchParams(location.search).has('prologue'))
+// Give the opening recordings a head start without blocking a slow connection.
+await Promise.race([audio.ready,new Promise(resolve=>setTimeout(resolve,3000))])
 let last=performance.now(),frames=0,total=0
 function animate(now){
   const delta=(now-last)/1000
@@ -611,6 +623,18 @@ function animate(now){
   last=now
   const control=input.read(dt,yaw)
   if(menu){requestAnimationFrame(animate);return}
+  if(arrivalTime===0&&!arrival&&control.mag>.1){
+    arrival=createArrival(scene)
+    audio.play('arrival')
+  }
+  if(arrival){
+    if(arrivalTime<.82&&arrivalTime+dt>=.82)shake=.105
+    arrivalTime+=dt
+    if(arrivalTime>5.5){
+      arrival.dispose()
+      arrival=arrivalTime=null
+    }
+  }
   if(transit)travel(dt)
   freeze-=dt;slow-=dt;exitDelay-=dt
   const step=freeze>0?0:slow>0?dt*.34:dt
@@ -631,6 +655,7 @@ function animate(now){
     if(stepDistance>.26){audio.play('step');stepDistance-=.26}
   }
   frameCamera(dt)
+  arrival?.update(dt,camera)
   actors(step)
   world(run.time,camera,run.phase,run.taken,run.eclipse,run.unlocked.has('veil'),run.realm)
   signals(run,camera)

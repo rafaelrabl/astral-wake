@@ -1,14 +1,13 @@
-// Store one verified, sample-free portable game. No HTML navigations, Vite
-// chunks, saved games, or resources requested by a player enter this cache.
+// The build inserts the standalone game's SHA-256 digest. Every new release
+// changes this worker and triggers one install, even if its logic is identical.
 const cacheName='astral-wake-offline-v1'
 const offline='/Astral-Wake.html'
+const integrity='sha256-__AW_DIGEST__'
 async function update(){
-  const res=await fetch(offline,{cache:'no-cache',credentials:'omit',mode:'same-origin',redirect:'error'})
+  // Integrity verification rejects incomplete downloads and fallback pages
+  // before the previous playable build is replaced.
+  const res=await fetch(offline,{integrity,priority:'low',cache:'no-cache',credentials:'omit',mode:'same-origin',redirect:'error'})
   if(res.status!==200||!res.headers.get('content-type')?.startsWith('text/html'))throw Error('Missing game')
-  const html=await res.clone().text()
-  // Avoid replacing a known good build with the host's fallback index page.
-  if(!html.includes('globalThis.__GAME_FILES__=')||!html.includes('id="third-party-notices"')||
-     !html.includes('id="game"')||/audio\/mpeg|\.mp3|\/src\/main\.js/i.test(html))throw Error('Invalid game')
   await (await caches.open(cacheName)).put(offline,res)
 }
 self.addEventListener('install',event=>{
@@ -22,10 +21,8 @@ self.addEventListener('fetch',event=>{
   if(req.method!=='GET'||req.mode!=='navigate')return
   const url=new URL(req.url)
   if(url.origin!==self.location.origin||!['/','/index.html',offline].includes(url.pathname))return
-  // Always load the latest deployment online. Refresh the backup separately
-  // so a new release is available offline even when this worker is unchanged.
+  // Online navigations never refresh the backup themselves.
   const network=fetch(req,{cache:'no-store'})
-  event.waitUntil(network.then(res=>res.ok&&update()).catch(()=>{}))
   event.respondWith(network.catch(async()=>{
     const saved=await (await caches.open(cacheName)).match(offline)
     return saved||Response.error()

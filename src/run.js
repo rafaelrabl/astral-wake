@@ -188,6 +188,7 @@ export class Run {
     this.cleared.add(group)
     if(group===patrols[0]){
       this.p.hp=min(this.p.max,this.p.hp+35);this.p.mp=60
+      this.charge=100
       this.unlock('ember')
     }else{
       this.streetChoice=true

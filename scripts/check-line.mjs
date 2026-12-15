@@ -44,6 +44,9 @@ try{
   const enter=id=>walk('wd',chapters[id].name)
   await ready()
   await snap('city')
+  assert.equal(await page.locator('#portals .destination').count(),0)
+  assert.equal(await page.textContent('header h1'),'Starfall Arcade')
+  assert.equal(await page.textContent('#goal'),'Reach Eclipse Square')
   if(process.argv.includes('--express')){
     await page.setViewportSize({width:390,height:844})
     await snap('phone')
@@ -68,6 +71,8 @@ try{
     assert.deepEqual(issues,[])
     console.log('Skyrail movement, shortcut landing and ambush passed.')
   }else{
+    await page.evaluate(([key,save])=>localStorage.setItem(key,JSON.stringify({save})),[slot,new Campaign(1).save()])
+    await ready()
     await page.waitForSelector('.destination[data-to="1"]')
     await page.keyboard.press('Escape')
     await page.locator('[data-mix=music]').fill('63')

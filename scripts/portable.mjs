@@ -11,17 +11,16 @@ async function encode(name) {
   const bytes=await readFile('public/'+name)
   files[name]='data:'+types[extname(name)]+';base64,'+bytes.toString('base64')
 }
-// The public build accepts artwork only, even when local sound samples exist.
-const dirs=publicBuild?['art']:['art','audio']
-for(const dir of dirs){
-  const entries=await readdir('public/'+dir).catch(err=>{
-    if(dir==='audio'&&err.code==='ENOENT')return []
-    throw err
-  })
-  for(const name of entries){
-    if(extname(name)===(dir==='art'?'.webp':'.mp3'))await encode(dir+'/'+name)
+// Package the same release mixes on disk and online. Keep private recordings
+// in public/audio out, and sort names for reproducible builds across hosts.
+for(const [dir,ext] of [['art','.webp'],['mix','.mp3']]){
+  for(const name of (await readdir('public/'+dir)).sort()){
+    if(extname(name)===ext&&!name.startsWith('.'))await encode(dir+'/'+name)
   }
 }
+const audio=Object.keys(files).filter(name=>name.startsWith('mix/'))
+if(!audio.some(name=>name.startsWith('mix/foley-'))||!audio.some(name=>!name.startsWith('mix/foley-')))
+  throw Error('Missing released soundtrack or effects in public/mix')
 await encode('star.svg')
 // The portrait and favicon already go directly into the HTML. Keep them out of the
 // texture/audio lookup so the portable file doesn't carry a second copy.
@@ -30,7 +29,7 @@ delete runtimeFiles['art/riven.webp']
 delete runtimeFiles['star.svg']
 const bundle=await build({
   configFile:false,base:'./',logLevel:'error',
-  define:{__GAME_FILES__:"globalThis.__GAME_FILES__",__HAS_SAMPLES__:JSON.stringify(!!files['audio/rain.mp3'])},
+  define:{__GAME_FILES__:"globalThis.__GAME_FILES__"},
   build:{write:false,target:'esnext',assetsInlineLimit:100000,rollupOptions:{output:{inlineDynamicImports:true}}}
 })
 const data=bundle.output
@@ -38,9 +37,7 @@ const data=bundle.output
 // version of each face and omit the duplicate legacy WOFF fallback.
 const css=data.find(o=>o.fileName.endsWith('.css')).source.replace(/,url\(data:font\/woff;[^)]+\) format\("woff"\)/g,'')
 const js=data.find(o=>o.type==='chunk').code
-// Only compress code. Keep the already encoded artwork and optional local
-// samples outside the module so the browser can access them directly.
-if(publicBuild&&/audio\/mpeg|\.mp3|base64,SUQz/i.test(js))throw new Error('Public script contains sample references')
+// Only compress code. Keep artwork and recordings available by asset URL.
 const moduleCode='document.querySelector("#initial").textContent='+JSON.stringify(css)+';\n'+js
 // Four bytes per five printable characters. Keep backslashes, quotes, and
 // HTML open brackets out of the string literal, including closing tags.
@@ -85,10 +82,6 @@ html=html.replace(/<link[^>]*rel="stylesheet"[^>]*>/,()=>'<style id="initial">bo
 if(/(?:href|src)="\.\//.test(html)) throw new Error('Unresolved resource in game')
 const notices=await readFile('public/THIRD_PARTY_NOTICES.txt','utf8')
 html=html.replace('</body>',()=>'<template id="third-party-notices"><pre>'+notices.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre></template></body>')
-if(publicBuild){
-  if(/audio\/mpeg|\.mp3|base64,SUQz/i.test(html))throw new Error('Public build contains sample references')
-  if(Buffer.byteLength(html)>=2000000)console.warn('Public file has reached 2 MB')
-  await mkdir('docs',{recursive:true})
-}
+if(publicBuild)await mkdir('docs',{recursive:true})
 await writeFile(output,html)
 console.log('Created '+output+' ('+(Buffer.byteLength(html)/1048576).toFixed(2)+' MiB)')
