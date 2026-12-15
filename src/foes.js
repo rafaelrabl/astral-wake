@@ -601,6 +601,8 @@ const species = {
   rammer: [rammer,animateRammer],
   cantor: [cantor,animateCantor],
   guard: [guard,animateGuard],
+  manta: [manta,animateManta],
+  hare: [hare,animateHare],
 }
 const library = new Map()
 function prefab(kind,realm) {
@@ -663,6 +665,175 @@ export function createFoe(kind,realm=0) {
 
   update(0,{})
   return {root,update}
+}
+
+// The Tideweaver carries its own light below a pair of articulated fans.
+// The fins cup the lantern, then snap wide as the net closes.
+const lagoon=0x143469, reef=0x07b0c1, foam=0x58ffef, coral=0xff4a84
+function manta(part){
+  part('body','root',0,1.58,0,b=>{
+    b.ell(lagoon,0,0,.02,.534,.319,.793)
+    b.ell(ink,0,-.021,-.45,.436,.267,.441)
+    b.gem(gold,0,.184,-.68,.125,.11,.342,.26)
+    b.gem(foam,0,.202,-.733,.057,.091,.318,1.26)
+    for(let i=0;i<4;i++)b.gem(i%2?reef:gold,0,.28-.02*i,-.232+.231*i,.265-.04*i,.122,.297,.3)
+    for(const s of sides){
+      for(let j=0;j<2;j++){
+        const x=s*(.157+.143*j),z=-.828+.094*j
+        b.ell(coral,x,0,z,.086,.117-.031*j,.051,-s*.59,-s*.4,0,1.24)
+        b.gem(pupil,x,-.007,z-.048,.033,.068-.021*j,.024,1.66,-s*.59)
+      }
+      b.sweep(gold,[[s*.108,.134,-.849],[s*.362,.189,-.672,.052],
+        [s*.47,.11,-.344,.095],[s*.579,-.022,-.093,.05]],.46,4)
+      b.sweep(reef,[[s*.292,-.14,-.673,.094],[s*.479,-.184,-.858,.085],
+        [s*.608,-.057,-1.053,.054],[s*.588,.156,-1.096]],.51)
+      b.gem(foam,s*.588,.146,-1.096,.037,.089,.037,1.27)
+    }
+    b.sweep(reef,[[0,.013,.515,.178],[0,-.061,1.033,.065],
+      [0,-.34,1.738,.028],[0,-.193,2.127]],.49)
+  })
+  part('lantern','body',0,-.248,-.265,b=>{
+    b.gem(coral,0,-.317,0,.229,.31,.229,1.63)
+    b.gem(pupil,0,-.317,0,.116,.266,.254,2)
+    for(const y of [-.097,-.549])b.ring(gold,0,y,0,.154,.026,.55,PI/2)
+    for(let i=0;i<6;i++){
+      const x=sin(i*PI/3),z=cos(i*PI/3)
+      b.sweep(gold,[[x*.08,0,z*.08,.025],[x*.276,-.29,z*.276,.029],
+        [x*.132,-.538,z*.132,.018],[x*.032,-.617,z*.032]],.51,4)
+    }
+    b.gem(foam,0,-.706,0,.056,.177,.066,1.5)
+  })
+  for(const s of sides){
+    part('wing'+s,'body',s*.318,.018,0,b=>{
+      for(let j=0;j<5;j++){
+        const z=j*.191-.443,x=1-j*.099
+        b.sweep(j%2?lagoon:reef,[[0,0,z,.153,.211],[s*.322,.017,z+.066,.102,.215],
+          [s*.582*x,.053,z+.107,.071,.164],[s*.762*x,.14,z+.271]],.095,7)
+        b.sweep(foam,[[0,.107,z],[s*.296,.12,z+.077,.021],
+          [s*.65*x,.1,z+.168]],.85,4)
+      }
+      b.sweep(gold,[[0,.054,-.481,.062],[s*.286,.063,-.491,.053],
+        [s*.685,.093,-.388,.024]],.36,5)
+      b.gem(foam,s*.347,.139,-.161,.136,.022,.093,1)
+    })
+    part('tip'+s,'wing'+s,s*.526,.064,-.292,b=>{
+      for(let j=0;j<4;j++){
+        const z=j*.149,y=.52-.14*j,x=.82-.094*j
+        b.sweep(j%2?reef:lagoon,[[0,-.03,z,.06,.147],[s*.312,y*.31,z+.039,.066,.132],
+          [s*x*.74,y*.77,z+.183,.046,.117],[s*x,y,z+.426]],.23)
+        b.sweep(foam,[[0,0,z-.071],[s*.332,y*.344,z-.074,.025],
+          [s*x*.75,y*.78,z+.096,.02],[s*x,y,z+.426]],1.2,4)
+      }
+    })
+    part('tail'+s,'body',s*.322,-.111,.342,b=>{
+      for(let j=0;j<2;j++){
+        const h=j?.74:1,x=s*(.494+j*.22),tint=j?gold:foam
+        const trail=[]
+        for(let i=0;i<20;i++){
+          const u=i/19
+          trail.push([x*sin(u*2.452),-1.11*h*sin(u*2.06),u*1.18,.042-u*.028])
+        }
+        b.sweep(tint,trail,.95,6)
+        b.gem(j?foam:coral,x*.636,-.98*h,1.18,.065,.108,.073,1.3)
+      }
+    })
+  }
+}
+function animateManta(b,t,run,stride,prep,thrust,after,pain){
+  const drift=sin(t*3.1)
+  b.body.position.y=1.58+.14*drift+.31*prep-.21*thrust+.09*pain
+  b.body.rotation.set(-run*.159+.087*cos(t*3.1)+.3*prep-.25*thrust,0,.11*sin(t*2.7)+.316*pain)
+  b.lantern.rotation.set(.21*cos(t*3.1)-.37*prep+.39*thrust,t*1.76,0)
+  b.lantern.scale.setScalar(1+.53*prep+.16*thrust)
+  for(const s of sides){
+    b['wing'+s].rotation.set(.095*drift,-s*.19*run,s*(.42*drift-1.17*prep+.61*thrust))
+    b['tip'+s].rotation.z=s*(-.1+.44*sin(t*3.1-1.15)-.4*prep+.17*after)
+    b['tail'+s].rotation.set(-.35*run+.19*cos(t*3.1-.7),s*sin(t*2.2)*.24,
+      s*(.112*sin(t*3.4+s)+.35*prep+.51*thrust))
+  }
+}
+
+// Tickjack has no waist. Its escapement winds up as the coil compresses,
+// the second leap spins the key back, and the mechanism slumps on recovery.
+const lacquer=0xbc193d, vanilla=0xffebbe, flame=0xff7233
+function hare(part){
+  part('body','root',0,.49,0,b=>{
+    b.ell(ink,0,.028,.06,.339,.267,.32)
+    b.ring(gold,0,.138,0,.32,.034,.47,PI/2)
+    b.ell(vanilla,0,.21,.373,.172,.177,.178)
+    for(const s of sides){
+      b.ell(lacquer,s*.267,.023,.102,.206,.297,.304)
+      b.ring(gold,s*.441,.049,.097,.131,.034,.57,0,PI/2)
+      b.gem(flame,s*.467,.051,.098,.053,.092,.081,1.53)
+    }
+  })
+  part('coil','body',0,.107,0,b=>{
+    const turns=[]
+    for(let j=0;j<=54;j++){
+      const a=j*TAU/12
+      turns.push([.186*sin(a),.53*j/54,.186*cos(a),.032])
+    }
+    b.sweep(gold,turns,.49,6)
+    b.gem(flame,0,.264,0,.094,.36,.094,1.68)
+  })
+  part('head','body',0,.643,-.068,b=>{
+    b.ell(lacquer,0,.099,.046,.431,.41,.38)
+    b.ell(carbon,0,.122,-.153,.409,.312,.262)
+    b.ring(gold,0,-.151,0,.319,.049,.26,PI/2)
+    for(const s of sides){
+      b.sweep(vanilla,[[s*.155,-.149,-.361],[s*.303,-.034,-.324,.102,.057],
+        [s*.412,.177,-.187,.128,.088],[s*.35,.363,-.102,.074],[s*.154,.519,0]],.12,6)
+      b.sweep(gold,[[0,.225,-.36,.097],[s*.239,.342,-.264,.063],[s*.423,.54,-.265]],.34,4)
+      b.ell(flame,s*.143,.12,-.391,.12,.061,.033,s*.52,-s*.28,0,1.98)
+      b.gem(vanilla,s*.149,.122,-.418,.022,.053,.013,1.7)
+      for(let j=0;j<2;j++)b.sweep(gold,[[s*.126,-.05,-.392,.015],
+        [s*.293,-.046-.023*j,-.375,.027],[s*.603,.033-.167*j,-.234]],.27,4)
+    }
+    b.gem(gold,0,-.008,-.423,.073,.047,.044,.39)
+    b.gem(vanilla,0,.32,-.329,.081,.224,.069,.48)
+    b.gem(flame,0,.33,-.386,.052,.108,.038,1.7)
+  })
+  part('key','head',0,.151,.353,b=>{
+    b.sweep(gold,[[0,0,0,.055],[0,0,.344,.072]],.36)
+    for(const s of sides)b.ring(gold,s*.214,0,.366,.192,.053,.43)
+    b.gem(flame,0,0,.38,.089,.11,.083,1.26)
+  })
+  for(const s of sides){
+    part('ear'+s,'head',s*.176,.363,.04,b=>{
+      b.sweep(vanilla,[[0,0,0,.084],[s*.059,.27,.019,.136,.088],
+        [s*.098,.581,.067,.115,.071],[s*.061,.951,.139]],.07)
+      b.sweep(lacquer,[[0,.051,-.091],[s*.059,.29,-.082,.081,.025],
+        [s*.096,.556,-.01,.066,.036],[s*.062,.895,.114]],.21,4)
+      for(let i=0;i<3;i++)b.gem(gold,s*.083,.328+i*.122,-.104+.029*i,.071,.022,.024,.68,-s*.139)
+      b.ring(gold,s*.058,.267,.018,.134,.021,.34,PI/2)
+    })
+    part('foot'+s,'body',s*.323,-.088,.071,b=>{
+      b.sweep(steel,[[0,.04,0,.113],[s*.055,-.133,.147,.079],[0,-.258,-.022,.119]])
+      b.ell(lacquer,0,-.245,-.174,.208,.152,.381)
+      b.ell(bronze,0,-.245,-.386,.19,.132,.209)
+      b.ring(gold,0,-.254,-.27,.166,.024,.44)
+      for(let j=-1;j<2;j++)b.gem(vanilla,j*.092,-.282,-.558,.049,.048,.114,.43)
+    })
+  }
+}
+function animateHare(b,t,run,stride,prep,thrust,after,pain,state){
+  const leap=state.mode==='strike'?sin(PI*clamp(state.progress/.35)):0
+  const rebound=state.action==='rebound'
+  const limp=rebound?(state.broken>0?smooth(state.broken/.85):after):0
+  const hop=Math.max(0,sin(stride*.682))*run
+  b.body.position.y=.49+.119*hop+(rebound?1.67:1.04)*leap-.099*prep-.042*thrust
+  b.body.rotation.x=.217*pain-.092*prep-.257*leap-.048*run
+  const stretch=1-.643*prep+.164*leap+.051*cos(t*4.2)-.423*limp+.09*hop
+  b.coil.scale.y=stretch
+  b.head.position.y=.229+.414*stretch
+  b.head.rotation.set(.036*sin(t*4)+.148*prep-.366*limp,.098*cos(t*3),-.354*limp+.13*sin(t*2.8))
+  b.key.rotation.z=TAU*(.12*t+(rebound?2:1)*prep)
+  for(const s of sides){
+    b['ear'+s].rotation.set(.162+.25*hop+.71*prep+.97*leap+.18*sin(t*5+s),
+      .168*s,-s*(.22+.147*sin(t*3+s)+.89*limp))
+    b['foot'+s].rotation.x=-.566*prep-.275*hop+.72*leap
+    b['foot'+s].position.y=-.088+.091*prep+.064*thrust
+  }
 }
 
 // A heavy, four-legged charger. The thin rear legs, low muzzle and large

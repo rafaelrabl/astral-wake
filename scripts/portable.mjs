@@ -42,11 +42,34 @@ const js=data.find(o=>o.type==='chunk').code
 // samples outside the module so the browser can access them directly.
 if(publicBuild&&/audio\/mpeg|\.mp3|base64,SUQz/i.test(js))throw new Error('Public script contains sample references')
 const moduleCode='document.querySelector("#initial").textContent='+JSON.stringify(css)+';\n'+js
-const packed=gzipSync(moduleCode,{level:9}).toString('base64')
+// Four bytes per five printable characters. Keep backslashes, quotes, and
+// HTML open brackets out of the string literal, including closing tags.
+const alphabet=Array.from({length:94},(_,i)=>String.fromCharCode(i+33))
+  .filter(c=>!['"',"'",'<','\\','.'].includes(c)).slice(0,85).join('')
+const compressed=gzipSync(moduleCode,{level:9})
+compressed[9]=255 // Portable gzip header, identical on macOS and Linux
+const data85=Buffer.concat([compressed,Buffer.alloc(3)])
+let packed=''
+for(let i=0;i<compressed.length;i+=4){
+  let word=data85.readUInt32BE(i),group=''
+  for(let j=0;j<5;j++){
+    group=alphabet[word%85]+group
+    word=Math.floor(word/85)
+  }
+  packed+=group
+}
 const bootstrap=`
 globalThis.__GAME_FILES__=${JSON.stringify(runtimeFiles)};
 try{
-  const bytes=Uint8Array.from(atob("${packed}"),c=>c.charCodeAt(0));
+  const data="${packed}",chars="${alphabet}",digits=new Uint8Array(128);
+  for(let i=0;i<chars.length;i++)digits[chars.charCodeAt(i)]=i;
+  const view=new DataView(new ArrayBuffer(data.length/5*4));
+  for(let i=0;i<data.length;){
+    let word=0,offset=i/5*4;
+    for(let j=0;j<5;j++)word=word*85+digits[data.charCodeAt(i++)];
+    view.setUint32(offset,word);
+  }
+  const bytes=new Uint8Array(view.buffer,0,${compressed.length});
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
   const file=URL.createObjectURL(new Blob([await new Response(stream).arrayBuffer()],{type:"text/javascript"}));
   try{await import(file)}finally{URL.revokeObjectURL(file)}

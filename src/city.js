@@ -1156,7 +1156,7 @@ export function createCity(scene) {
   // A pair of cantilevered marquees frames the station exit. Each is
   // attached above the high-jump arc, keeping the route beneath it clear.
   function bladeSign(s,z,h,accent) {
-    const p=frame(s*4.5,0,z)
+    const p=frame(s*13.6,0,z)
     const x=-s*.91
     for(const y of [h+.14,h+4.32]) {
       box(p,x*.6,y,-.14,1.42,.09,.19,iron,gold)
@@ -1205,7 +1205,7 @@ export function createCity(scene) {
   }
   haloSign(7.46,91,7.56,1.53,0x7ceeff)
   haloSign(9.7,76,15.28,1.65,0xffce81,true)
-  const stationBay=frame(0,0,110,PI)
+  const stationBay=frame(0,0,113,PI)
   box(stationBay,0,4.47,.15,8.52,8.8,.29,jet,ink)
   clockwork(stationBay,0,8.66,.35,3.55,ivory)
   for(const s of [-1,1]){

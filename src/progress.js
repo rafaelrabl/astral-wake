@@ -10,7 +10,16 @@ export function restore(storage){
       if(Number.isInteger(saved.cleared)&&saved.cleared>=0&&saved.cleared<=5)record.cleared=saved.cleared
       record.tickets=[1,2,3,4,5].filter(n=>saved.tickets?.includes(n))
       if(cast.some(c=>c.id===saved.hero&&c.unlock<=record.cleared))record.hero=saved.hero
-      if(validSave(saved.save)&&saved.save.id<=record.cleared+1)record.save=saved.save
+      const routes={}
+      for(let i=1;i<=Math.min(record.cleared+1,5);i++){
+        const checkpoint=saved.routes?.[i]
+        if(checkpoint?.id===i&&validSave(checkpoint))routes[i]=checkpoint
+      }
+      if(validSave(saved.save)&&saved.save.id<=record.cleared+1){
+        record.save=saved.save
+        routes[saved.save.id]=saved.save
+      }
+      if(Object.keys(routes).length)record.routes=routes
     }
   }catch{}
   return record

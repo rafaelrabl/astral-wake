@@ -10,7 +10,7 @@ function buttons(pad){
   return state
 }
 function menuFocus(menu,direction){
-  const items=[...menu.querySelectorAll('button:not(:disabled)')].filter(el=>el.getClientRects().length)
+  const items=[...menu.querySelectorAll('button:not(:disabled),input[type=range]')].filter(el=>el.getClientRects().length)
   if(!items.length)return
   let i=items.indexOf(document.activeElement)
   if(i<0)i=0
@@ -188,13 +188,20 @@ export function inputManager(canvas, handlers) {
       return
     }
     // Both card rows and stacked menus follow their natural reading order.
+    const active=document.activeElement
+    if(active?.type==='range'&&(mask&(padBit(14)|padBit(15)))){
+      if(!(edge&(padBit(14)|padBit(15))))return
+      active.value=+active.value+(edge&padBit(15)?5:-5)
+      active.dispatchEvent(new Event('input'))
+      return
+    }
     const axis=Math.abs(lx)>Math.abs(ly)?lx:ly
     const dir=mask&(padBit(12)|padBit(14))?-1:mask&(padBit(13)|padBit(15))?1:
       tilted&&!waitForNeutral?Math.sign(axis):0
     const move=dir&&(dir!==menuDir||(repeat-=dt)<=0)
     if(move)repeat=dir===menuDir ? .16 : .4
     menuDir=dir
-    if(move||edge||!document.activeElement?.matches('#menu button:enabled')){
+    if(move||edge||!document.activeElement?.matches('#menu button:enabled,#menu input[type=range]')){
       const active=menuFocus(menu,move?dir:0)
       if(edge&padBit(0))active?.click()
     }
@@ -221,8 +228,8 @@ export function inputManager(canvas, handlers) {
       previous=mask
       if(!(mask&padBit(2)))padAttack=false
       if(document.hasFocus()){
+        if(edge||(!padActive&&(lx||ly||cx||cy)))handlers.unlock()
         if(edge||lx||ly||cx||cy)device(true)
-        if(edge)handlers.unlock()
         if(handlers.blocked()){
           if(padActive)navigate(dt,edge,mask,lx,ly)
         }else if(edge&padBit(9)){

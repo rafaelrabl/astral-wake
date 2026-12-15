@@ -1,3 +1,4 @@
+import {shortcut} from './skyrail.js'
 // North is negative Z. Every edge is a physical walkable span, including the
 // return routes. The same geometry drives the map, navigation and collision.
 export const cast=[
@@ -53,8 +54,8 @@ export const chapters=[null,{
   memory:'A transfer slip for the driver. Destination left blank. I write “Home” on the line and fold it into my palm.',
   end:'The sun rises. The passengers step onto the platform one by one. The cab rolls past, empty. In the window I see my own reflection wave.',
   places:['Ash Terminal','Broken Crown','Ember Chapel','Red Choir','West Bastion','Last Signal','The Driver’s Seat'],
-  coords:[[0,0],[0,1],[1,2],[1,3],[-1,2],[-1,3],[0,5],[0,2],[0,3],[0,4]],
-  links:['01','17','72','23','38','74','45','58','89','96'],secret:[2,1,0],springs:[[1,-1,0],[5,-1,0]],
+  coords:[[0,0],[0,1],[1,1],[1,3],[-1,2],[-1,4],[0,5],[1,2],[0,2],[0,4]],
+  links:['01','12','27','73','78','18','84','45','59','96','89'],secret:[2,1,0],springs:[[1,-1,0],[5,-1,0]],
   hint:'Vesper remembers every guardian. Save your burst for the eclipse.'
 }]
 export const homecoming='The doors open. I offer Nell the last ticket. “Where to?” she asks. “You’re off duty,” I tell her. For once she lets me drive.'
@@ -107,6 +108,13 @@ function layout(id){
         y:high?3.9:1.28,lateral:along})
     }
   }
+  // Keep the old branch note indices intact for returning players.
+  const entry=roads[0]
+  for(let k=0;k<3;k++){
+    const side=[0,1,-1,1,-1,1][id]
+    bells.push({x:[0,2.4*side,-1.8*side][k],z:entry.z+(1-k)*entry.d*.28,
+      y:k===2?3.5:1.28,lateral:false,interval:[0,7,12][k]})
+  }
   const [i,dx,dn]=story.secret,a=courts[i]
   for(let n=0;n<6;n++){
     const d=26.5+n*8.6
@@ -115,7 +123,7 @@ function layout(id){
     const t=tile(a.x+dx*d+dn*turn,a.z-dn*d+dx*turn,size,size,'step',1.32*(n+1))
     if(n===5)items.push({x:t.x,z:t.z,y:t.y,kind:'ticket'})
   }
-  return {...story,id,courts,tiles,roads,items,bells}
+  return {...story,id,courts,tiles,roads,items,bells,rail:shortcut(id,courts)}
 }
 export const maps=chapters.map((c,id)=>id?layout(id):null)
 export function tileAt(map,x,z){

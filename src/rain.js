@@ -9,7 +9,7 @@ export function pavement(scene,map) {
   const perimeter=new T.Shape()
   const a=Math.acos(3.1/21)
   perimeter.absarc(0,0,21,-a,Math.PI+a)
-  for(const [x,z] of [[-3.1,30],[-18,30],[-18,110],[18,110],[18,30],[3.1,30]])
+  for(const [x,z] of [[-3.1,30],[-18,30],[-18,113],[18,113],[18,30],[3.1,30]])
     perimeter.lineTo(x,-z)
   perimeter.closePath()
   const wet=new Reflector(new T.ShapeGeometry(perimeter,90),{

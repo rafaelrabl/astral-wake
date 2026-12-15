@@ -86,6 +86,56 @@ test('the clock fires two interleaved rings of twelve',()=>{
   }
 })
 
+test('Tideweaver leaves an opening towards itself and closes on the original cast site',()=>{
+  const {run,foe,until}=duel('manta',2,9)
+  until(()=>foe.mode==='windup')
+  const {tx,tz,rad}=foe
+  run.p.x+=3
+  until(()=>run.orbs.length)
+  assert.equal(run.orbs.length,11)
+  for(const o of run.orbs){
+    assert.ok(Math.abs(Math.hypot(o.x-tx,o.z-tz)-rad)<1e-6)
+    assert.ok(Math.cos(o.angle-foe.yaw)<.9)
+    assert.ok(o.speed*o.t>rad&&o.speed<5)
+    assert.ok(Math.abs(o.x-Math.sin(o.angle)*rad-tx)<1e-6)
+    assert.ok(Math.abs(o.z-Math.cos(o.angle)*rad-tz)<1e-6)
+  }
+})
+
+test('Tideweaver’s net can be interrupted or crossed without spawning a shot on the hero',()=>{
+  const {run,foe,until}=duel('manta',2,9)
+  until(()=>foe.mode==='windup')
+  run.damage(foe,44,8,true)
+  assert.equal(foe.mode,'hurt')
+  until(()=>foe.mode==='windup')
+  run.p.x=foe.tx+foe.rad
+  until(()=>run.orbs.length)
+  assert.equal(run.orbs.length,10)
+  assert.ok(run.orbs.every(o=>Math.hypot(o.x-run.p.x,o.z-run.p.z)>1.9))
+})
+
+test('Tickjack locks both landing zones separately and takes extra damage after the rebound',()=>{
+  const {run,foe,until}=duel('hare',3,6)
+  until(()=>foe.mode==='windup')
+  assert.equal(foe.action,'spring')
+  run.p.x+=3
+  until(()=>foe.action==='rebound')
+  assert.equal(foe.tx,run.p.x)
+  assert.equal(foe.mode,'windup')
+  assert.equal(foe.armored,true)
+  run.p.x-=3
+  until(()=>foe.mode==='recover')
+  assert.equal(run.p.hp,run.p.max)
+  assert.equal(foe.armored,false)
+  run.damage(foe,100,3)
+  assert.equal(foe.max-foe.hp,145)
+  until(()=>foe.mode==='move')
+  run.damage(foe,100,3)
+  assert.equal(foe.max-foe.hp,290)
+  until(()=>foe.mode==='windup')
+  assert.equal(foe.broken,0)
+})
+
 test('the Archivist reappears behind the player inside the translated arena',()=>{
   const {run,foe,until}=duel('warden',4)
   until(()=>foe.action==='blink')
@@ -118,7 +168,7 @@ test('eclipse cancels every chapter opener and deals one visible shockwave',()=>
 
 test('new models keep finite joint transforms and share cached geometry per design',()=>{
   const silhouettes=new Set()
-  for(const [kind,realm] of [['rammer',1],['cantor',2],['guard',3],...[0,1,2,3,4,5].map(i=>['warden',i])]){
+  for(const [kind,realm] of [['rammer',1],['cantor',2],['guard',3],['manta',2],['hare',3],...[0,1,2,3,4,5].map(i=>['warden',i])]){
     const actor=createFoe(kind,realm)
     const copy=createFoe(kind,realm)
     const mesh=actor.root.getObjectByName('body')

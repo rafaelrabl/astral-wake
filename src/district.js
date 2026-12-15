@@ -8,9 +8,9 @@ for(const side of [-1,1]){
   for(const [z,h] of [[30,24],[46,36],[62,21],[78,32],[94,25]])
     sideBlock('wall',18,26,z,z+16,h+(side===1?4:0))
   sideBlock('wall',3.1,18,24,30,18)
-  sideBlock('tower',4.5,14,95,110,side===1?21:28)
+  sideBlock('tower',13.6,17.9,95,113,side===1?21:28)
 }
-block('wall',-18,18,110,118,29)
+block('wall',-18,18,113,121,29)
 // West roof run. The lowest canopy takes one jump, the next gaps a running leap.
 block('step',-10,-3.6,91,94,1.45)
 block('roof',-13,-5,83,91,3.05)
@@ -41,7 +41,7 @@ export const patrols = [
 export const watch={name:'Crown Heights',...cache,members:[['wisp',-10.5,43.6],['wisp',-5.5,43.6]]}
 export const districtShards=[[-8,87],[-7,74],[-9,60],[15.3,85],[8,46],[-15.5,50]]
 export function inDistrict(x,z){
-  return z>=30 && z<=110 && Math.abs(x)<=18 ||
+  return z>=30 && z<=113 && Math.abs(x)<=18 ||
     z>=18 && z<=30 && Math.abs(x)<=3.1
 }
 export function streetFloor(x,z){
@@ -57,7 +57,7 @@ export function streetWalls(o,y,r){
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
   if(o.z<30 && o.z>=19.8) o.x=clamp(o.x,-3.1+r,3.1-r)
   o.x=clamp(o.x,-18+r,18-r)
-  o.z=Math.min(o.z,110-r)
+  o.z=Math.min(o.z,113-r)
   for(const b of blocks){
     if(y>=b.h-.14)continue
     const dx=o.x-b.x,dz=o.z-b.z

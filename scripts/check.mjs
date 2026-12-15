@@ -146,7 +146,17 @@ try{
     await page.click('[data-op=equip-ember]')
     await page.waitForSelector('#blade[data-id="ember"]')
     await page.keyboard.press('Escape')
-    await page.click('[data-op=square]')
+    await page.click('[data-op=resume]')
+    // Return along the tracks. Use the actual left-hand gate in a fresh
+    // city so the test doesn't depend on where the last melee lunge ended.
+    await page.reload()
+    await page.waitForSelector('#load',{state:'hidden'})
+    await page.keyboard.down('w')
+    await page.keyboard.down('a')
+    await page.waitForFunction(()=>document.querySelector('header h1').textContent==='Eclipse Square')
+    await page.keyboard.up('w')
+    await page.keyboard.up('a')
+    await page.waitForSelector('#crossing',{state:'hidden'})
     await page.waitForFunction(()=>document.querySelector('#goal').textContent.includes('rift'))
     await shot('astral-square')
     await page.keyboard.down('w')
@@ -177,7 +187,7 @@ try{
       await page.keyboard.press('q')
       let inverted=false
       for(let i=0;i<80;i++){
-        if(await page.isVisible('#overlay'))break
+        if(await page.isVisible('#overlay')||await page.isVisible('.destination[data-to="1"]'))break
         await page.keyboard.press('k')
         if(i%4===0)await page.keyboard.press('Space')
         if(n===3 && !inverted && await page.locator('#boss i').evaluate(el=>parseFloat(el.style.transform.split('(')[1])<.47)){
@@ -188,11 +198,12 @@ try{
       }
       await page.keyboard.up('j')
       await shot('astral-end'+n)
-      console.log(await page.locator('#menu').innerText())
-      assert(await page.isVisible('#menu button'))
-      if(n===3)assert(await page.isVisible('[data-op=free]'))
+      if(n===2)assert(await page.isVisible('#menu button'))
+      else{
+        assert.equal(await page.isVisible('#overlay'),false)
+        assert(await page.isVisible('.destination[data-to="1"]'))
+      }
     }
-    await page.locator('[data-op=free]').click()
     await page.keyboard.press('Escape')
     await page.locator('[data-op=restart]').click()
     await page.waitForFunction(()=>document.querySelector('#goal').textContent.includes('Wave 1'))

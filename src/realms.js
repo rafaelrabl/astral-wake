@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {makeRail} from './skyrail.js'
 
 const {PI, sin, cos, abs, min, max, floor, hypot, sqrt} = Math
 const tau=2*PI
@@ -227,7 +228,7 @@ function libraryMap() {
 
 function deckMaterial(onyx,seal,palette,id,time) {
   return new T.ShaderMaterial({
-    side:T.DoubleSide,vertexColors:true,
+    side:T.DoubleSide,vertexColors:true,defines:{REALM:id},
     uniforms:{uRock:{value:onyx},uSeal:{value:seal},uTime:time,
       haze:{value:rgb(palette.fog)},density:{value:palette.density},
       base:{value:rgb(palette.base)},shine:{value:rgb(palette.bright)},gold:{value:rgb(id===5?0xcf6752:0xe9bd81)}},
@@ -269,6 +270,54 @@ function deckMaterial(onyx,seal,palette,id,time) {
         }else if(data.z<1.5){
           vec2 b=data.x<data.y?st:st.yx;
           float d=data.x<data.y?world.y:world.x;
+          float w=.5*min(data.x,data.y);
+          float x=w-b.x;
+          // Projected light and inlays follow the long axis of each
+          // crossing. Use the existing stone and seal textures throughout.
+          #if REALM==1
+            float t=uTime*.47;
+            vec2 a=world*.68+vec2(t*.3,t*.1);
+            float net=cos(a.x*3.+sin(a.y*3.+t))+.75*sin(a.y*2.+cos(a.x*3.-t));
+            float pool=pow(.5+.5*cos(d*1.63+t+.64*sin(x*.75)),6.);
+            col+=shine*(pool*.053+pow(1.-min(1.,abs(net)),5.)*.064);
+            float rail=abs(x-w*.43);
+            col*=1.-line(rail,.11)*.6;
+            col+=gold*.53*line(rail,.043);
+            col+=shine*.31*line(rail-.12,.016);
+            col+=gold*.16*line(fract(d*.67)-.5,.04)*line(rail,.32);
+          #elif REALM==2
+            float curl=sin(d*.87+sin(d*1.74)*.35);
+            float vine=x-w*.49;
+            col+=shine*.16*line(vine-.58*curl,.036);
+            col+=gold*.17*line(vine+.58*curl,.029);
+            vec2 petal=vec2(vine,mod(d,3.61)-1.805);
+            float angle=atan(petal.y,petal.x+.0001);
+            float flower=length(petal)-.26-.16*cos(angle*5.);
+            col+=shine*(.39*line(flower,.027)+.085*(1.-smoothstep(-.05,.05,flower)));
+            col+=shine*.067*smoothstep(.15,.43,rock.r+ripple*.4);
+          #elif REALM==3
+            vec2 dial=vec2(x,mod(d,10.)-5.)/min(w*.68,3.92);
+            vec3 clockwork=texture2D(uSeal,clamp(dial*.5+.5,0.,1.)).rgb;
+            col=mix(col,gold*.59,clockwork.r);
+            col+=shine*.4*clockwork.g;
+            col+=gold*.21*line(b.x-1.42,.19)*step(.76,fract(d*2.7));
+          #elif REALM==4
+            float cloth=x-min(2.42,w*.59);
+            vec3 weave=vec3(.103,.018,.052)*(.77+.86*rock.r);
+            float diamond=abs(mod(d,1.3)-.65)*.63+abs(cloth+.39);
+            weave+=gold*.63*(line(diamond-.25,.033)+line(cloth+.71,.024));
+            weave+=gold*.44*line(cloth+.09,.047);
+            weave+=vec3(.052,.031,.048)*line(abs(mod(d,4.)-2.)+x-1.57,.026);
+            col=mix(col,weave,1.-smoothstep(-.04,.04,cloth));
+            col+=shine*.096*pow(max(0.,cos(d*.91+x*.73)),5.);
+          #elif REALM==5
+            vec2 joint=abs(fract(world*vec2(.4,.21)+.5+.45*rock.r+.13*rock.g)-.5);
+            float rift=min(joint.x,joint.y);
+            float ember=.55+.37*sin(rock.g*9.+d*1.2+uTime*1.96);
+            col*=.55+.45*rock.g;
+            col+=shine*(.22*pow(1.-rift,12.)+.29*line(rift,.006))*ember*smoothstep(.2,w*.81,x);
+            col+=gold*.41*line(x-.59,.029);
+          #endif
           float stripe=line(b.x-.91,.04)+.35*line(b.x-1.08,.015);
           col=mix(col,gold*.62,stripe);
           col+=shine*.33*line(b.x-.64,.027)*step(.3,fract(d*.36));
@@ -995,6 +1044,7 @@ export function createRealm(root,map,onyx) {
   // Keep the entire walkable rectangle clear, including the landings
   // where bridges turn and the gaps into the hidden staircase.
   function free(t,point,rx,rz) {
+    if(map.rail.clearance.some(q=>abs(q.x-point.x)<rx+5&&abs(q.z-point.z)<rz+5))return false
     return !tiles.some(other=>other!==t &&
       abs(other.x-point.x)<rx+other.w*.5+.32 &&
       abs(other.z-point.z)<rz+other.d*.5+.32)
@@ -1061,10 +1111,240 @@ export function createRealm(root,map,onyx) {
     }
     if(id===4)cathedral(p,w+1.83)
   }
+  // Under the flood. A glass pressure tube, with two banks of fish
+  // sweeping past the outer ribs and a third shoal cresting the vault.
+  function aquarium(p,r,length) {
+    const glass=new Batch(),ribs=8,depth=length/ribs
+    const arc=(a,z)=>p(r*cos(a),3+r*sin(a),z)
+    for(let i=0;i<20;i++) {
+      const t=i*PI/20,u=(i+1)*PI/20
+      glass.face(arc(t,-length/2),arc(u,-length/2),arc(u,length/2),arc(t,length/2),0x38bfff)
+      if(i%5===0)rod(arc(t,-length/2),arc(t,length/2),.08,steel)
+    }
+    for(const s of [-1,1]) {
+      const x=r*s
+      glass.face(p(x,0,-length/2),p(x,3,-length/2),p(x,3,length/2),p(x,0,length/2),0x49eaff)
+      box(p,x,3,0,.24,.21,length,brass,gold)
+      box(p,x,.75,0,.26,.04,length,bright,white,light)
+    }
+    glass.build(zone.group,new T.ShaderMaterial({
+      depthWrite:false,transparent:true,side:T.DoubleSide,
+      uniforms:{clock:time},
+      vertexShader:`
+        varying vec3 pos;
+        void main(){pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+      `,
+      fragmentShader:`
+        varying vec3 pos;
+        uniform float clock;
+        void main(){
+          float t=clock*.56;
+          vec2 uv=vec2(pos.z,pos.x+pos.y*.91);
+          vec2 a=uv*.67+vec2(t*.3,t*.1);
+          float d=cos(a.x*3.+sin(a.y*3.+t))+.75*sin(a.y*2.+cos(a.x*3.-t));
+          float caustic=pow(1.-min(1.,abs(d)),5.);
+          float rim=pow(.5+.5*cos(a.x*1.63+t+.64*sin(a.y*.75)),6.);
+          vec3 c=vec3(.008,.22,.52)+vec3(.23,1.,.96)*(caustic*.29+rim*.22);
+          gl_FragColor=vec4(c,.32+.1*rim+.07*caustic);
+          #include <colorspace_fragment>
+        }`
+    }),'Tidal glass')
+    for(let i=0;i<=ribs;i++){
+      const z=length/2-depth*i
+      for(const s of [-1,1]){
+        pedestal(offset(p,r*s,0,z),3.22,.47)
+        rod(p(r*s,3,z),p(r*s,4,z),.14,gold)
+        lamp(p,(r-.38)*s,2.38,z,1.4,bright)
+      }
+      for(const dz of [-.24,.24])ring(p,0,3,z+dz,r+.12,.35,brass,PI,28,stone)
+      ring(p,0,3,z,r-.26,.076,i%2?bright:white,PI,28)
+      for(let j=0;j<20;j++){
+        const a=j*PI/20,b=(j+1)*PI/20
+        stone.face(arc(a,z-.24),arc(b,z-.24),arc(b,z+.24),arc(a,z+.24),wall,pale)
+      }
+    }
+    const scatter=rng(878)
+    for(const s of [-1,0,1]){
+      const center=p(s*(r+3),s?3.73:r+4.9,0)
+      moving(center,0,(g,t)=>{
+        g.position.z=center.z+sin(t*.19+s*.7)*8
+        g.position.y=center.y+sin(t*.6+s)*.45
+        if(!s)g.position.x=sin(t*.4)*5
+      },q=>{
+        for(let i=0;i<68;i++){
+          const a=scatter(-1,1),y=scatter(-2.2,2.4),z=scatter(-length*.39,length*.39)
+          const scale=scatter(.4,1.25),tail=s||1
+          const body=(u,h,k=0)=>s?q(a*1.52+k*scale,y+scale*h,z+tail*scale*u):q(y*2.7+u*scale,a+k,z+h*scale)
+          const hue=i%6===0?alt:bright
+          light.face(body(-.69,0),body(-.04,-.23),body(.57,0),body(0,.27),tint(hue,.54),white)
+          light.face(body(.49,0),body(.92,-.27),body(.804,0),body(.92,.24),hue,pale)
+          light.face(body(-.17,.029,.012),body(.31,.03,.012),body(.53,.34,.012),null,0x3371a6,hue)
+        }
+      })
+    }
+  }
+
+  // The orchard's fruit glows in the throat of each pendant flower.
+  // Cupped petals are folded around a central vein and edged in light.
+  function arbor(p,r,length){
+    const sample=rng(311)
+    function orchid(q,k){
+      for(let i=0;i<11;i++){
+        const angle=tau*i/11
+        const part=(x,h,d)=>q(k*(d*cos(angle)-x*sin(angle)),k*h,k*(d*sin(angle)+x*cos(angle)))
+        const size=i%2?.79:1
+        const root=part(0,0,0),valley=part(0,-.64,1.32*size),tip=part(0,-.22,2.78*size)
+        for(const s of [-1,1]){
+          const rim=part(s*.59,.086,1.62*size)
+          light.face(root,rim,valley,null,0x96368c,0xff88a7)
+          light.face(valley,rim,tip,null,0xff699e,0xffe6f4)
+          rod(rim,tip,.024,pale,.011,3,light)
+        }
+      }
+      jewel(q,0,-.63*k,0,.41*k,k,alt)
+      flare(q(0,-.99*k,0),1.56*k,alt,.63)
+    }
+    for(let j=0;j<=5;j++){
+      const z=(.5-j/5)*length
+      for(const s of [-1,1]){
+        const b=(u,h,d)=>p(s*(r+.61-u),h,z+d)
+        const t=[[0,-5,0,1.34],[0,2,0,.89],[-.73,4,.63,.66],[0,6.1,.69,.52],[2,8,0,.44],[r+.68,9.5,0,.14]]
+        strut(b,t,.61,0x573050,stone,8)
+        strut(b,t.slice(1).map(([x,y,d])=>[x+.24,y,d+.34]),.048,alt,light)
+        for(let i=0;i<5;i++){
+          const x=sample(-.59,5.25),y=8+x*.4+sample(-.3,.3),d=sample(-3.7,3.7)
+          rod(b(0,6.1,.69),b(x,y,d),.24,wall,.034,5)
+          blossom(b,x,y,d,sample(1.7,2.97),25)
+        }
+        for(let m=0;m<8;m++){
+          const h=sample(3.13,7.67),x=sample(-1,.74),d=sample(-3,3)
+          rod(b(x,8.35,d),b(x,h,d),.019,gold)
+          jewel(b,x,h-.39,d,.13,.52,m%2?pale:alt)
+          flare(b(x,h-.41,d),.83,m%2?bright:alt,.52)
+        }
+        orchid(offset(b,-.29,5.93,2.37),.68)
+      }
+      orchid(offset(p,0,9.43,z),j%2?1.19:1.55)
+    }
+  }
+
+  // The pendulums share a single sightline down the crossing. Even at
+  // the bottom of their swing the jeweled weights clear a double jump.
+  function escapement(p,r,length){
+    for(let i=0;i<5;i++){
+      const z=length*(.5-i*.25),q=offset(p,0,0,z)
+      for(const s of [-1,1]) {
+        const x=s*(r+1.12)
+        pedestal(offset(q,x,0,0),19,1.26)
+        box(q,x,2,0,1.73,16,1.66,base,brass)
+        rect(q,x,2,.847,.068,15,alt)
+        rod(q(x,8,0),q(0,17,0),.37,brass)
+        const gear=offset(q,x+s*2.33,6.67,1.01)
+        if(i%2)wheel(gear,4.4,36)
+        else timepiece(gear,0,3.26,false)
+      }
+      girder(q,2*r+4,16,1.03,1.5)
+      wheel(offset(q,0,19,-1.71),6,36)
+      if(i===2)timepiece(offset(q,0,16.3,-1.27),0,6.42,true)
+      moving(q(0,16.6,1.1),0,(g,t)=>{g.rotation.z=.87*sin(t*1.6+i*2.08)},f=>{
+        for(const s of [-1,1])rod(f(s*.22,0,0),f(s*.16,-6.5,0),.078,gold)
+        rect(f,0,-6,0,.063,6,alt)
+        ring(f,0,-6.64,0,1.39,.31,gold)
+        ring(f,0,-6.64,0,1.06,.08,alt)
+        ring(f,0,-6.64,0,1.52,.04,white)
+        jewel(f,0,-6.64,0,.51,1.19,bright)
+        flare(f(0,-6.64,0),1.64,bright,.42)
+      })
+    }
+  }
+
+  // Stacks on both sides, a vaulted roof of crossing ribs and a flock
+  // of open books suspended in the nave.
+  function nave(p,r,length){
+    for(const s of [-1,1]) {
+      const shelf=(u,h,d)=>p(s*(r+1.21-d),h,s*u)
+      stacks(shelf,length,14.4)
+      box(shelf,0,7.27,.1,length,.31,2,brass,gold)
+      box(shelf,0,7.64,.1,length,.044,2.1,alt,white,light)
+    }
+    const width=length/6
+    for(let i=0;i<=6;i++){
+      const z=length/2-i*width
+      cathedral(offset(p,0,0,z),r*2)
+      if(i===6)break
+      for(const s of [-1,1]){
+        const a=p(s*r,8.05,z),b=p(s*r,8.05,z-width)
+        const c=p(0,12.41,z-width),d=p(0,12.41,z)
+        stone.face(a,b,c,d,base,wall)
+        for(const end of [-1,1]){
+          const tip=z-width/2
+          strut(p,[[s*r,6.96,tip+end*width/2],[s*r*.72,9.044,tip+end*width*.36],[0,11.74,tip]],.15,brass)
+        }
+      }
+      rod(p(0,11.83,z-width/2),p(0,8.91,z-width/2),.04,brass)
+      lamp(p,0,8.12,z-width/2,1.82)
+    }
+    moving(p(0,0,0),0,(g,t)=>{g.position.y=.35*sin(t*.71)},q=>{
+      for(let i=0;i<21;i++){
+        const z=length*(.5-i/21),x=(r+.44)*(i%2?1:-1),h=4.2+1.12*sin(i*1.17)
+        const b=(u,y,v)=>q(x+u*cos(i)-v*sin(i),h+y+u*.36*sin(i),z+u*sin(i)+v*cos(i))
+        for(const s of [-1,1]){
+          for(let j=0;j<3;j++){
+            const edge=j*.19+.16
+            light.face(b(0,0,-.44),b(0,0,.44),b(s*.67,edge,.44),b(s*.67,edge,-.44),j?alt:0x67355a,j?pale:0x97587b)
+          }
+        }
+        flare(b(0,.2,0),.94,alt,.43)
+      }
+    })
+  }
+
+  // Two ranks of wardens hold up a fractured halo at the end of the line.
+  function procession(p,r,length){
+    for(let i=0;i<6;i++)for(const s of [-1,1]){
+      const z=length*(.5-i/5)
+      const q=(x,y,d)=>p(s*(r+2.03-x+.28*d),y,z+.28*x+d)
+      const ash=0x291931
+      column(q,0,0,9,[[-12,2.91],[0,2.42,ink,wall],[.31,2.42,brass,gold],
+        [.42,1.86,base,ash],[4,1.01,ash,base],[6.36,1.93,base,wall],[6.87,1.17,wall,ash],
+        [7.6,1.08,ash,base],[8.93,0,wall,pale]])
+      for(const d of [-1,1]){
+        const arm=[[.01,6.03,d*1.82,.81],[1.14,4.52,d*1.25,.48],[1.57,5.18,d*.23,.37]]
+        strut(q,arm,.5,ash,stone,7)
+        rod(q(.95,7.61,d*.67),q(1.1,7.3,d*.14),.054,alt,.014,4,light)
+        strut(q,[[1.6,6.15,d],[1.19,3.8,d*.5],[1.89,.43,d*1.06]],.04,bright,light)
+      }
+      ring(q,0,8,-1.35,1.77,.062,bright)
+      ring(q,0,8,-1.35,1.52,.106,alt)
+      rod(q(1.74,1.04,0),q(1.74,8.43,0),.09,brass)
+      jewel(q,1.74,1.28,0,.27,1.04,alt)
+      jewel(q,1.74,7.71,0,.38,1.38,bright)
+      flare(q(1.74,7.72,0),2.52,bright,.82)
+      flare(q(1.74,1.67,0),1.54,alt,.6)
+      const tip=p(s*.16,10.4,z)
+      rod(q(-1.6,-2,0),q(-2.26,14.98,0),1.37,black,.19,7,stone,wall)
+      rod(q(-2,14.34,0),tip,1,wall,.13,6,stone,pale)
+      rod(q(-1.5,13.07,0),tip,.094,bright,.017,4,light)
+    }
+    const eclipse=offset(p,0,14.31,-length*.29)
+    ring(eclipse,0,0,0,5.59,5.59,black)
+    ring(eclipse,0,0,.06,5.74,.19,tint(alt,2.87))
+    ring(eclipse,0,0,.08,6.05,.05,bright)
+    moving(eclipse(0,0,.12),0,(g,t)=>{g.rotation.z=t*.096},q=>{
+      for(let i=0;i<88;i++){
+        const a=i*tau/88,dir=(d,f)=>q(d*cos(a+f),d*sin(a+f),0)
+        light.face(dir(5.72,-.028),dir(5.72,.028),dir(6.31+sin(i*1.71)*.4,.15),null,alt,bright)
+        if(i%12===0)flare(dir(5.69,0),1.68,alt,.82)
+      }
+    })
+  }
+
   function causeway(t) {
     const side=t.w>t.d,w=min(t.w,t.d),d=max(t.w,t.d)
     const angle=side?PI*.5:0
     const p=frame(t.x,t.y,t.z,angle),n=Math.ceil(d/6.19)
+    const entrance=t.from?.index===0&&t.to?.index===1
+    if(entrance) [null,aquarium,arbor,escapement,nave,procession][id](p,w*.5+.86,d-12)
     for(const dir of [-1,1]) {
       const a=angle+dir*PI*.5
       for(let j=0;j<n;j++){
@@ -1075,7 +1355,7 @@ export function createRealm(root,map,onyx) {
         if(!free(t,q(0,0,-.47),side?spans*.43:.26,side ? .26 : spans*.43))continue
         rim(q,spans)
         if(j%3===0)lamp(q,0,.76,-.38,1.17,id===5?bright:alt)
-        if(j%3!==(dir>0?1:2))continue
+        if(entrance||j%3!==(dir>0?1:2))continue
         const deep=q(0,0,-5.22)
         if(!free(t,deep,5,5))continue
         if(id===1) {
@@ -1098,7 +1378,7 @@ export function createRealm(root,map,onyx) {
         }
       }
     }
-    if((id===1||id===4)&&w>6) {
+    if(!entrance&&(id===1||id===4)&&w>6) {
       const count=d>66?3:2
       for(let j=0;j<count;j++){
         const u=(d-11)*(j/(count-1)-.5)
@@ -1213,11 +1493,13 @@ export function createRealm(root,map,onyx) {
     if(t.kind==='court')skyline(t)
     bake(group)
   })
+  const animateRail=makeRail(owned,map)
   decks.build(owned,surfaces.ground,'Inlaid paving')
 
   return {
     fog:new T.FogExp2(P.fog,P.density),
-    update(t,camera) {
+    update(t,camera,run) {
+      animateRail(run)
       time.value=t
       sky(camera)
       for(const part of zones) {

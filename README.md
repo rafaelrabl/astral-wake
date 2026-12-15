@@ -4,17 +4,29 @@
 
 Eleven years after the last train disappeared, Riven hears his sister call his stop. She’s still driving.
 
-An original action RPG built with Astra 6.3. Press **T → Board the train** or click **The Last Train** to start the campaign immediately. You can also play through the original city first and take your powers and blades aboard after beating Vesper.
+An original action RPG built with Astra 6.3. Walk into a portal at **Starfall Station**. The name above each gate tells you where it leads.
 
-![The Drowned Line](screenshots/drowned-line.webp)
+![The portals at Starfall Station](screenshots/starfall-arcade.webp)
+
+| From the starting point | Where it takes you |
+| --- | --- |
+| Right portal · W + D | Begin the story or resume your latest checkpoint |
+| Left portal · W + A | Go straight to Eclipse Square for a quick fight |
+| Straight down the tracks · W | Play the prologue and earn blades and powers to take into the campaign |
+| Around the sides and behind you | Revisit other worlds as you unlock them |
+
+After a guardian falls, walk through the new portal to continue. Gold gates at the arrival platform and cleared stations take you back to Starfall Station. **T** opens the map and party panel. You can keep moving while the story plays.
 
 ## The journey
+
+![The Drowned Line](screenshots/drowned-line.webp)
 
 Allow about half an hour for the five chapters. The direct routes took 23–28 minutes in combat simulations, before reading, upgrade choices or detours.
 
 - Light five stations in each world to open the guardian’s terminus. Follow the gold marker or take your own route. Press **T** to see a map and a clue. **Q** faces the next stop between fights.
 - Fight through 70 waves including the five guardians. Break shields with Starfall or a combo finisher. Look for the warning before a charging enemy lunges. Some stations also have hazards, from rising tides to solar flares.
 - Collect chimes on bridges for health and burst energy. Visit turquoise springs to raise your maximum health and refill your gauges. Look for a hidden double-jump route in each world. **All five lost tickets change the ending.**
+- After the first station, look for a mint launch pad. Jump on its arrows to take a skyrail shortcut. Steer through gold rings to restore health and charge your burst.
 - Pick powers twice per chapter. Press **V** with a full gauge to use your hero’s burst. Switch heroes between fights in the **T** menu.
 
 | Hero | Joins after | Burst |
@@ -23,9 +35,17 @@ Allow about half an hour for the five chapters. The direct routes took 23–28 m
 | Lyra | I · The Drowned Line | Refrain restores health and rains light on foes |
 | Orrin | III · The Brass Meridian | Zenith shatters armor at close range |
 
+![Riding the skyrail over the Drowned Line](screenshots/skyrail.webp)
+
+## New encounters
+
+The Tideweaver closes a net of projectiles around your last position. Run toward the creature through the opening, or interrupt its cast with Starfall or a combo finisher. Tickjack changes direction between jumps. Dodge both and counterattack during its long recovery.
+
+Each guardian has a different challenge at half health. Follow the prompts to light lanterns, jump through blossoms, time your jumps to a clock, dodge your echoes or stay inside a moving pool of sunlight. Succeed to stagger the boss, recover 25 HP and refill your burst.
+
 ![The Hollow Sun](screenshots/hollow-sun.webp)
 
-The game saves after stations, tickets and springs. On your next visit press **T → Continue**. Retrying restores health and burst and reduces incoming damage until you clear a station. Replaying a chapter replaces your checkpoint after confirmation. Your tickets and unlocked heroes stay with you.
+The game saves after stations, tickets and springs. On your next visit, walk through the portal marked **Continue**. Retrying restores health and burst and reduces incoming damage until you clear a station. Each world has its own checkpoint. Your tickets and unlocked heroes stay with you when you replay a cleared world.
 
 ## Offline play
 
@@ -49,7 +69,7 @@ Follow the gold marker through the shopping district. Three patrols guard the ma
 | Solstice | Clear the first patrol in Starfall Arcade | Combo finishers add a solar burst for 30 extra damage |
 | Nightfall | Reach the violet beacon in Crown Heights | Slash 20% faster and deal 50% more damage in the air |
 
-The second and third patrols and the [rooftop sentries](screenshots/nightfall.webp) each offer a choice of powers. In the square, approach the violet rift to start the three waves and earn two more powers. A square retry retains the equipment, shards and powers you brought into the fight. Use **Skip to square** from the city pause menu for a quick arena run.
+The second and third patrols and the [rooftop sentries](screenshots/nightfall.webp) each offer a choice of powers. In the square, approach the violet rift to start the three waves and earn two more powers. A square retry retains the equipment, shards and powers you brought into the fight. The left portal at Starfall Station skips straight to the square.
 
 Each of the eleven blue shards adds 5 max HP. Six are in the district, three in the square, and two across the floating platforms on opposite sides. A missed jump returns you to the square. In battle, land sword strikes to replenish MP. Dodge as a warning ring fills to recover MP and briefly slow time. Aerial strikes deal extra damage.
 
@@ -66,16 +86,20 @@ Each of the eleven blue shards adds 5 max HP. Six are in the district, three in 
 | Shift | Dodge in your movement direction |
 | Space | Jump. Press again in the air for a second jump |
 | Q | Toggle target lock or face the next station |
-| T | Open the journey, map and character selection |
+| T | Open the map and party panel |
 | V | Use your hero’s burst |
 | R | Cycle unlocked blades, or choose one in the pause menu |
 | 1, 2, 3 | Choose a power |
-| Esc or P | Pause, see controls or start a new run |
+| Esc or P | Pause, adjust music and effects, or check controls |
 | M / F | Sound / fullscreen |
 
 On touchscreens, drag the left half to move and the right half to turn. Tap or hold the command buttons. Tap the blade name to switch. Landscape gives the clearest view.
 
-For a standard gamepad, use the left stick to move and the right to look. **X** attacks, **Y** casts, **A** jumps, **B** dodges, **LB** locks on, **RB** changes blades and **RT** triggers a burst. **Start** pauses and **Select** opens the journey. Navigate menus with the D-pad or left stick, **A** to choose and **B** to go back.
+For a standard gamepad, use the left stick to move and the right to look. **X** attacks, **Y** casts, **A** jumps, **B** dodges, **LB** locks on, **RB** changes blades and **RT** triggers a burst. **Start** pauses and **Select** opens the map and party panel. Navigate menus with the D-pad or left stick, **A** to choose and **B** to go back.
+
+## Sound
+
+The score changes with the world and the fight. Each arrangement has quieter passages for exploration, a battle variation and a guardian section. The sound effects use stereo positioning, with different footsteps and environments across the five chapters. Adjust **Music** and **Effects** independently in the pause screen. These settings are stored in the browser.
 
 ## Development
 
@@ -97,6 +121,8 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `node scripts/check.mjs --live` | Test the Vercel production site |
 | `node scripts/pace.mjs` | Simulate five chapters with four starting builds |
 | `node scripts/check-line.mjs` | Test boarding, resume, all five settings and combat in Chrome. Add `--live` for production |
+| `node scripts/check-line.mjs --express` | Test a skyrail launch and landing in Chrome |
+| `node scripts/check-audio.mjs` | Render and check a 25-second stereo mix in Chrome |
 | `node scripts/check-install.mjs` | Check offline startup and reconnection after a build. Add `--live` for production |
 
 ### Deployment
@@ -109,7 +135,9 @@ The Chrome check drives gameplay with real inputs and captures screenshots in th
 
 - `src/run.js` contains the simulation, enemy behavior and upgrades.
 - `src/line.js` defines the maps and story. `src/realms.js` draws them. `src/campaign.js` runs the encounters and `src/elite.js` handles special attacks.
-- `src/progress.js` stores the journey. `src/timetable.js` draws the maps and menus.
+- `src/progress.js` stores the journey. `src/timetable.js` draws the maps and party panel.
+- `src/gates.js` and `src/doors.js` handle portal travel, while `src/skyrail.js` controls the aerial shortcuts and `src/trials.js` handles guardian challenges.
+- `src/audio.js` mixes the score from `src/score.js` and effects from `src/soundscape.js`.
 - `src/main.js` coordinates rendering, camera movement, sound and effects.
 - `src/district.js` defines streets, roof heights, obstacles and patrols. `src/chase.js` handles enemy navigation around shop corners.
 - `src/hero.js`, `src/hero-blades.js` and `src/foes.js` build and animate the characters.

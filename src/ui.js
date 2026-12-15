@@ -2,6 +2,7 @@ import {Vector3} from 'three'
 import {blades,upgrades,talents} from './run.js'
 import {cast as heroes,roman} from './line.js'
 import {hazards} from './campaign.js'
+import {atStation} from './gates.js'
 import {journal} from './progress.js'
 import {railMenu,chart} from './timetable.js'
 import {shards} from './world.js'
@@ -112,8 +113,8 @@ export function makeTag(){
 function trackGoal(run,camera){
   const {p}=run
   // Enemy bars and the attack warnings already mark an active patrol.
-  const target=run.phase==='explore'&&!run.inStreet&&run.waypoint
-  waypoint.hidden=!target
+  const target=run.trial?.goal||run.exit||(run.phase==='explore'&&!run.inStreet&&run.waypoint)
+  waypoint.hidden=!!run.ride||!target||!!(run.exit&&Math.hypot(run.p.x-target.x,run.p.z-target.z)<30&&project(camera,target.x,target.y,target.z).z<1&&Math.abs(proj.x)<.95)
   if(waypoint.hidden)return
   const d=Math.hypot(p.x-target.x,p.z-target.z)
   const v=project(camera,target.x,target.y,target.z)
@@ -129,7 +130,7 @@ function trackGoal(run,camera){
   const bottom=innerHeight-(innerHeight<480?105:innerWidth<620?176:199)
   waypoint.style.left=(side?(left?39:innerWidth-39):x)+'px'
   waypoint.style.top=(side?innerHeight*.49:Math.max(top,Math.min(bottom,y)))+'px'
-  set(waypoint.lastElementChild,Math.round(d)+' m')
+  set(waypoint.lastElementChild,atStation(run)?'Prologue':Math.round(d)+' m')
 }
 function updateBlade(p,unlocked){
   if(bladeButton.dataset.id===p.blade&&bladeButton.dataset.count===String(unlocked.size))return
@@ -145,18 +146,22 @@ function updateBlade(p,unlocked){
 export function drawHUD(run,camera,input){
   const p=run.p,explore=run.phase==='explore'
   const alive=run.live
-  set(area,run.area)
-  if(explore||run.realm)set(goal,run.objective)
-  else if(run.phase==='free')set(goal,run.taken.size===shards.length?'All star shards recovered':'Rift sealed  ·  Find the star shards')
+  set(area,atStation(run)?'Starfall Station':run.area)
+  const trial=$('#trial')
+  trial.hidden=!run.trial?.hint
+  if(!trial.hidden)set(trial,run.trial.hint)
+  if(atStation(run))set(goal,journal.cleared?'Explore the station gates':'Walk into a portal or follow the tracks')
+  else if(run.exit)set(goal,'Enter the gate to '+run.exit.title)
+  else if(explore||run.realm)set(goal,run.objective)
   else if(run.wave)set(goal,'Wave '+run.wave+' / 3   ·   '+alive.length+' remaining')
   $('#shards').classList.toggle('tickets',!!run.realm)
   set(shardCount,run.realm?journal.tickets.length:run.taken.size)
   set($('#shards .max'),'/ '+(run.realm?5:shards.length))
   $('#shards').title=run.realm?'Lost tickets · Find all five':'Star shards · Each grants +5 max HP'
   line.hidden=run.inStreet||(!explore&&run.phase!=='free')
-  set(line.querySelector('span'),run.realm?'Route  '+roman[run.realm]+'  ·  '+run.cleared.size+'/5':journal.save?'Continue journey':'The Last Train')
+  set(line.querySelector('span'),run.realm?'Map  ·  '+roman[run.realm]:'Party')
   set(line.querySelector('kbd'),input.pad?'Select':'T')
-  map.hidden=!run.realm||!explore
+  map.hidden=!run.realm||!(explore||run.exit)
   if(!map.hidden)chart(plan,run,camera.rotation.y)
   const info=heroes.find(c=>c.id===run.hero)
   const charge=Math.floor(run.charge)
@@ -208,7 +213,7 @@ function arsenal(run) {
   }).join('')
 }
 
-function pauseScreen(run,input){
+function pauseScreen(run,input,sound){
   const touch=matchMedia('(pointer:coarse)').matches
   const triple=run.gifts.has('wings')
   const rows=input.pad?[['LS','Move'],['RS','Look'],['X','Hold to chain'],['Y','Starfall'],['A','Jump'],['B','Dodge'],['LB','Lock on'],['RB','Switch blade'],['RT','Burst'],['Select','Route map'],['D-pad','Navigate'],['Start','Pause']]:touch
@@ -219,11 +224,15 @@ function pauseScreen(run,input){
     ?powers.map(u=>`<span title="${u.desc}">${u.name}</span>`).join('')
     :'<p>Clear patrols and waves to gain powers.</p>'
   const district=run.p.z>19.5&&!run.wave
-  const route=run.realm?'<button data-op="home">Back to city</button>':district?'<button data-op="square">Skip to square</button>':'<button data-op="restart">Restart square</button>'
+  const route=run.realm||district?'':'<button data-op="restart">Restart square</button>'
+  const levels=['Music','Effects'].map(title=>{
+    const key=title.toLowerCase(),v=Math.round(sound.mix[key]*100)
+    return '<label>'+title+'<input type="range" min="0" max="100" data-mix="'+key+'" value="'+v+'"><output>'+v+'%</output></label>'
+  }).join('')
   const advice=run.realm?(run.hazardTip||'Land hits to charge your burst. Use it to clear incoming shots.'):district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
   return `<div class="pause-head">
     ${$('.crest').outerHTML}
-    <div><div class="eyebrow">${run.area}</div><h2 id="menu-title">Paused</h2></div>
+    <div><div class="eyebrow">${atStation(run)?'Starfall Station':run.area}</div><h2 id="menu-title">Paused</h2></div>
     <div class="stats">
       <span><b>${run.realm?journal.tickets.length+' / 5':run.taken.size+' / '+shards.length}</b> ${run.realm?'Tickets':'Star shards'}</span>
       <span><b>${run.kills}</b> Defeated</span>
@@ -242,7 +251,8 @@ function pauseScreen(run,input){
       <h3>Powers</h3><div class="perks">${perks}</div>
     </section>
   </div>
-  <div class="pause-foot"><p>${advice}</p><button data-op="journey">${run.realm?'Map & characters':'The Last Train'}</button>${route}${run.realm?'':'<button data-op="explore">New run</button>'}</div>`
+  <div class="mix">${levels}</div>
+  <div class="pause-foot"><p>${advice}</p><button data-op="journey">${run.realm?'Map & party':'Party'}</button>${route}${run.realm?'':'<button data-op="explore">New run</button>'}</div>`
 }
 export function closeMenu(){overlay.hidden=true;menu.innerHTML=''}
 export function showMenu(type,run,click,sound,input){
@@ -257,7 +267,14 @@ export function showMenu(type,run,click,sound,input){
     menu.innerHTML=rail
     if($('#atlas'))chart($('#atlas'),run,run.p.yaw)
   }else if(type==='pause'){
-    menu.innerHTML=pauseScreen(run,input)
+    menu.innerHTML=pauseScreen(run,input,sound)
+    for(const slider of menu.querySelectorAll('[data-mix]')){
+      slider.oninput=()=>{
+        sound.level(slider.dataset.mix,+slider.value/100)
+        slider.nextElementSibling.textContent=slider.value+'%'
+      }
+      slider.onchange=()=>sound.play('click')
+    }
   }else if(type==='choice'){
     const milestone=run.realm?run.map.courts[run.checkpoint].name+'  ·  Signal lit':run.streetChoice?(run.p.y>6?'Sentries defeated':'Street cleared'):'Wave 0'+run.wave+' complete'
     menu.innerHTML=title(milestone,'Choose a power')+'<p>Recover 35 HP and all MP.</p><div class="choices">'+run.options.map((o,i)=>{
@@ -265,12 +282,10 @@ export function showMenu(type,run,click,sound,input){
       return '<button data-op="'+i+'">'+icon+'<h3>'+o.name+'</h3><p>'+o.desc+'</p><kbd>'+(i+1)+'</kbd></button>'
     }).join('')+'</div>'
   }else{
-    const win=type==='victory'
     const retry=['restart',run.wave?'Retry square':'Retry district']
-    menu.innerHTML=title(win?'Eclipse Square':run.area,win?'Rift sealed':'Fallen')+
+    menu.innerHTML=title(run.area,'Fallen')+
       '<p>'+run.kills+' defeated &nbsp; · &nbsp; '+run.best+' best chain &nbsp; · &nbsp; '+run.taken.size+'/'+shards.length+' shards</p>'+
-      '<p class="details">Combat time &nbsp; '+Math.floor(run.elapsed/60)+':'+String(Math.floor(run.elapsed%60)).padStart(2,'0')+'</p>'+pills+
-      (win?'<p class="train-call">A train whistle sounds beneath the square.</p><div class="actions"><button class="primary" data-op="'+(journal.save?'continue':'board')+'">'+(journal.save?'Continue journey':'Board the last train')+'</button><button data-op="free">Explore the city</button><button data-op="explore">New run</button></div>':actions(retry,newRun))
+      '<p class="details">Combat time &nbsp; '+Math.floor(run.elapsed/60)+':'+String(Math.floor(run.elapsed%60)).padStart(2,'0')+'</p>'+pills+actions(retry,newRun)
   }
   overlay.hidden=false
   overlay.scrollTop=0

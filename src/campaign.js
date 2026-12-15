@@ -1,18 +1,20 @@
+import {ready,launch,glide} from './skyrail.js'
 import {Run,blades,upgrades,talents} from './run.js'
 import {maps,route,tileAt,cast} from './line.js'
+import {updateTrial} from './trials.js'
 
 const {min,max,sin,cos,hypot}=Math
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z)
-const enemies={i:'imp',w:'wisp',r:'rammer',g:'guard',c:'cantor',b:'warden'}
+const enemies={i:'imp',w:'wisp',r:'rammer',g:'guard',c:'cantor',b:'warden',m:'manta',h:'hare'}
 // Read each score left to right. There is a short recovery between groups.
 // A station always has the same battle regardless of the path taken.
 const scores=[
   null,
-  ['iiiw iiir','iiwr riri wiri','iirr wrwi','iiiiw iriwr riiiw','ririw iiwwr rriwi','biw'],
-  ['iiic riwc','iwrc iiciw criri','rrii wicc','ciwi ciiir ircri','iiccr wriic rciic','bci'],
-  ['iigw grii','grwi rigi icigr','icig rggi','gric riwgc iggci','cigwi grgrc ciirg','bgi'],
-  ['iwcg rrigc','cicir rggwi ircgc','ccwir ggirc','griwc iircc icgrg','ccigi griwc irggr','bcr'],
-  ['girwi gccir','rgric ccgir wrgrc','cgrig rrciw','ggric iccwr rrgcg','icgcr grrig grgcc','bgc']
+  ['iiiw iiim','iiwr riri miri','iirr wrmi','iiiiw irimr riiiw','ririw iimwr rriwi','biw'],
+  ['iiic rimc','iwrc iiciw crirm','rrii micc','ciwi ciimr ircri','iiccr wriic rcimc','bci'],
+  ['iigh grih','grwi higi icigh','ichg rgmi','gric rihgc iggci','cigmi ghgrc ciirg','bgi'],
+  ['imcg rhigc','cicir hggwi ircgc','cmwir gghrc','griwc ihrmc icgrg','ccigi griwc hrggr','bcr'],
+  ['girhi gcmir','rgric ccgir mhgrc','cgrig rhcim','ggric ichmr rrgcg','icgcr ghrig grgmc','bgc']
 ]
 // Each map has a different hazard in its two outermost battles.
 export const hazards=['','High tide','Crosswind','Clock sweep','Whiteout','Solar flare']
@@ -57,6 +59,8 @@ export class Campaign extends Run{
     return {...route(this.map,this.p,this.cleared).point,y:3.3}
   }
   get objective(){
+    if(this.ride)return 'Steer through the rings  ·  '+this.ride.points+' / 4'
+    if(ready(this))return 'Jump to ride to '+this.map.rail.end.name
     if(this.encounter)return 'Wave '+this.wave+' / '+this.score.length+'   ·   '+this.live.length+' left'
     if(this.onStairs)return 'Reach the lost ticket'
     const goal=route(this.map,this.p,this.cleared).goal
@@ -106,10 +110,10 @@ export class Campaign extends Run{
         this.backTo(this.map.courts[station])
         this.emit('ticket',this.map)
       }else this.emit('spring',t)
-      this.emit('save')
+      if(this.phase!=='free')this.emit('save')
       return
     }
-    if(!tile.index||tile.index>6||this.cleared.has(tile.index)||dist(p,tile)>13.5)return
+    if(this.phase==='free'||!tile.index||tile.index>6||this.cleared.has(tile.index)||dist(p,tile)>13.5)return
     if(tile.index===6&&this.cleared.size<5){
       if(this.time>this.cue){this.emit('sealed');this.cue=this.time+6}
       return
@@ -136,6 +140,13 @@ export class Campaign extends Run{
   step(dt,input,yaw){
     if(this.paused)return
     this.clock+=dt
+    if(!this.ride&&!this.p.airborne&&this.phase==='explore'&&input.press.has('jump')&&ready(this))launch(this)
+    if(this.ride){
+      this.time+=dt
+      glide(this,dt,input,yaw)
+      return
+    }
+    if(this.trial&&this.phase==='battle')updateTrial(this,dt)
     if(this.hazard&&this.live.length&&this.phase==='battle'){
       this.danger-=dt
       const {x,z}=this.encounter

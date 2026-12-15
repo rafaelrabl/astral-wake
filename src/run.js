@@ -1,3 +1,4 @@
+import {startTrial} from './trials.js'
 import {shards, seal, ground, approachAngle} from './world.js'
 import {eliteAI,incoming,tuneEnemy} from './elite.js'
 import {chaseTarget} from './chase.js'
@@ -273,6 +274,7 @@ export class Run {
       mode(e,'windup',1.45)
       e.ranged=e.blast=false;e.quake=true
       e.tx=e.x;e.tz=e.z;e.rad=2.1
+      if(this.realm)startTrial(this)
       this.emit('eclipse',e)
     }
     this.hits++;this.chain++;this.chainTimer=2.3
@@ -602,7 +604,7 @@ export class Run {
     for(const e of this.foes)this.enemy(e,dt)
     this.foes=this.foes.filter(e=>e.hp||e.progress<1)
     for(const o of this.orbs){
-      go(o,o.angle,9.3*dt);o.t-=dt
+      go(o,o.angle,(o.speed??9.3)*dt);o.t-=dt
       if(this.inStreet&&ground(o.x,o.z)>=o.y){o.t=0;continue}
       if(distance(p,o)<.88&&abs(p.y+.83-o.y)<1.03){
         o.t=0;this.hurt(13,o.angle);this.emit('pop',o)

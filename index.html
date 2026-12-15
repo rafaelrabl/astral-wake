@@ -19,7 +19,10 @@
   <canvas id="game" aria-label="Astral Wake, a third-person action RPG"></canvas>
   <div id="vignette"></div>
   <div id="flash"></div>
+  <div id="crossing" hidden></div>
   <main id="hud">
+    <div id="portals"></div>
+    <div id="trial" hidden></div>
     <div id="tags"></div>
     <div id="waypoint"><svg viewBox="0 0 42 48"><path d="M21 2 38 20 21 41 4 20Z" stroke="#542f15" stroke-width="4" fill="#31251ac4"/><path d="M21 2 38 20 21 41 4 20Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M21 8 24 17 31 20 24 23 21 32 18 23 11 20 18 17Z" fill="currentColor"/></svg><i></i><span></span></div>
     <header>
@@ -32,9 +35,9 @@
       </svg>
       <div><h1></h1><div class="rule"></div><div id="goal"></div></div>
     </header>
-    <button id="line" aria-label="The Last Train · Route and characters">
+    <button id="line" aria-label="Map and characters">
       <svg viewBox="0 0 28 20"><path d="M1 1H27V7a3 3 0 0 0 0 6V19H1V13a3 3 0 0 0 0-6Z M20 1v18 M8 10l4-5 4 5-4 5Z"/></svg>
-      <span>The Last Train</span><kbd>T</kbd>
+      <span>Party</span><kbd>T</kbd>
     </button>
     <button id="map" aria-label="View route map" hidden><canvas width="360" height="360"></canvas></button>
     <nav>

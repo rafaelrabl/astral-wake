@@ -8,6 +8,7 @@ const unitStats={
   // First chapter HP, collision radius, height of the health tag
   imp:[205,.50,1.64],wisp:[215,.58,2.16],rammer:[270,.74,2.06],
   cantor:[225,.60,2.69],guard:[260,.77,2.53],
+  manta:[224,.71,2.84],hare:[275,.63,2.61],
 }
 const bossHP=[0,3060,3850,4550,5440,6400]
 const scale=[0,1.16,1.35,1.55,1.75,1.95]
@@ -34,6 +35,7 @@ export function tuneEnemy(e,realm){
 // The guard's shield points where the model faces. A player can walk around
 // the locked windup, break it with a finisher or cast, or punish its recovery.
 export function incoming(e,amount,force,magic,player){
+  if(e.kind==='hare'&&e.broken>0)return amount*1.45
   if(e.kind!=='guard')return amount
   if(magic||force>6){
     e.broken=1.1
@@ -60,7 +62,7 @@ function travel(e,yaw,amount){
 // rate on a guard allows a dodge through the front to become a flank.
 function advance(e,player,dt){
   const yaw=bearing(e,player), d=distance(e,player)
-  const caster=e.kind==='cantor'
+  const caster=e.kind==='cantor'||e.kind==='manta'
   const speed=e.boss?3.5:caster?2.45:e.kind==='guard'?2.78:4.15
   const stop=caster?9:e.boss?2.65:2.1
   const forward=d>stop?1:caster&&d<6.2?-.7:0
@@ -78,6 +80,9 @@ function advance(e,player,dt){
 const moves={
   //             windup, strike, recovery, radius
   pounce:       [.92,.68,.91,1.96],
+  spring:       [.76,.88,0,1.82],
+  rebound:      [.57,.72,1.57,2.4],
+  net:          [1.32,.68,1.16,6.1],
   hymn:         [.92,.58,.67,1.06],
   bash:         [.83,.58,.92,2.34],
   sweep:        [.79,.59,.78,3.54],
@@ -100,6 +105,8 @@ const scores=[
 ]
 
 function chooseAction(run,e){
+  if(e.kind==='manta')return 'net'
+  if(e.kind==='hare')return 'spring'
   if(e.kind==='rammer')return 'pounce'
   if(e.kind==='cantor')return 'hymn'
   if(e.kind==='guard')return 'bash'
@@ -120,7 +127,7 @@ function telegraph(run,e,action){
   e.tx=aroundSelf?e.x:melee?e.x-sin(e.yaw)*1.1:p.x
   e.tz=aroundSelf?e.z:melee?e.z-cos(e.yaw)*1.1:p.z
   e.rad=radius
-  e.ranged=!melee&&action!=='pounce'&&action!=='rush'&&!aroundSelf
+  e.ranged=!melee&&!['pounce','rush','spring','rebound'].includes(action)&&!aroundSelf
   e.blast=action==='pillar'
   e.quake=action==='quake'
   e.step++
@@ -137,7 +144,7 @@ function telegraph(run,e,action){
     e.yaw=bearing(e,p)
     e.turn*=-1
   }
-  if(action==='pounce')e.armored=true
+  if(action==='pounce'||action==='rebound')e.armored=true
   phase(e,'windup',windup*(e.boss&&run.eclipse?.84:1))
 }
 
@@ -150,6 +157,17 @@ function volley(run,e,count,spacing,yaw=e.yaw){
 
 function contact(run,e){
   e.contact=true
+  if(e.action==='net'){
+    // The opening faces the Tideweaver. Keep it wide enough for a player
+    // closing in, and never materialize a light on someone leaving the circle.
+    for(let i=1;i<12;i++){
+      const angle=e.yaw+i*TAU/12
+      const x=e.tx+sin(angle)*e.rad,z=e.tz+cos(angle)*e.rad
+      if(hypot(x-run.p.x,z-run.p.z)<1.9)continue
+      run.orbs.push({x,y:1.32,z,angle,t:1.43,speed:4.55,id:run.id++})
+    }
+    return
+  }
   if(e.action==='quake'){
     e.quake=false
     // main renders one ring at a time. Never leave an invisible older hit.
@@ -166,13 +184,13 @@ function contact(run,e){
   const p=run.p
   if(hypot(p.x-e.tx,p.z-e.tz)>e.rad+.1)return
   if(p.y>(e.blast?4:e.boss?1.83:1.28))return
-  const impact=e.boss?14+e.realm:e.kind==='guard'?14:12
+  const impact=e.boss?14+e.realm:e.action==='spring'?9:e.action==='rebound'?17:e.kind==='guard'?14:12
   run.hurt(impact,e.yaw)
 }
 
 function strike(run,e){
   const u=e.progress
-  if(e.action==='pounce'||e.action==='rush'){
+  if(['pounce','rush','spring','rebound'].includes(e.action)){
     // Translate the attack to the committed spot, with room for its target.
     const f=min(1,u/.35)
     const t=f*f*(3-2*f)
@@ -189,26 +207,35 @@ function strike(run,e){
     if(e.action==='blossom')volley(run,e,4,.32)
   }
   if(u>=1){
-    if(e.action==='twin'){
+    if(e.action==='spring'){
+      telegraph(run,e,'rebound')
+    }else if(e.action==='twin'){
       telegraph(run,e,'sweep')
       e.step-- // the two swings count as one place in the boss pattern
       e.duration=.47
     }else{
       phase(e,'recover',moves[e.action][2])
+      // Getting hit can replace the recovery animation with a flinch.
+      // Let the player finish a combo without cutting the opening short.
+      if(e.action==='rebound'){
+        e.broken=e.duration
+        e.cd=e.duration+1.19
+      }
       if(!e.boss)e.armored=false
     }
   }
 }
 
 export function eliteAI(run,e,dt){
-  if(!e.realm||(!e.boss&&!['rammer','guard','cantor'].includes(e.kind)))return false
+  if(!e.realm||(!e.boss&&!['rammer','guard','cantor','hare','manta'].includes(e.kind)))return false
   if(!e.hp)return true
+  if(e.kind==='hare')e.broken=max(0,e.broken-dt)
   if(e.kind==='guard'){
     e.broken=max(0,e.broken-dt)
     e.armored=!e.broken&&e.mode!=='recover'&&e.mode!=='hurt'
   }
   if(e.mode==='move'||e.mode==='idle'){
-    const range=e.kind==='guard'?3.09:e.kind==='rammer'?10.5:15
+    const range=e.kind==='guard'?3.09:e.kind==='rammer'?10.5:e.kind==='hare'?8:15
     const ready=e.cd<=0&&distance(e,run.p)<=range
     const busy=ready&&!e.boss&&run.foes.filter(o=>o.mode==='windup').length>=2
     if(ready&&!busy)telegraph(run,e,chooseAction(run,e))
@@ -226,7 +253,7 @@ export function eliteAI(run,e,dt){
   }else if(e.mode==='strike')strike(run,e)
   else if(e.progress>=1){
     if(e.mode==='recover'){
-      e.cd=e.boss?(run.eclipse?.34:.59):e.kind==='cantor'?1.53:1.19
+      e.cd=e.boss?(run.eclipse?.34:.59):e.kind==='manta'?2.42:e.kind==='cantor'?1.53:1.19
       e.turn*=-1
     }
     phase(e,'move',1)

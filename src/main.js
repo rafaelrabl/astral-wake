@@ -18,7 +18,10 @@ import {createFx,shadow,telegraph,emitSprite} from './fx.js'
 import {createAudio} from './audio.js'
 import {Run} from './run.js'
 import {Campaign,loadout} from './campaign.js'
-import {maps,cast,radio} from './line.js'
+import {cast,radio,ending,homecoming} from './line.js'
+import {makeDoors} from './doors.js'
+import {atStation,completeJourney,remember} from './gates.js'
+import {createTrials} from './trials.js'
 import {journal,write} from './progress.js'
 import {createRealm} from './realms.js'
 import {makeSignals} from './signals.js'
@@ -77,6 +80,10 @@ function bearer(id){
 const shade=shadow(scene,1)
 const fx=createFx(scene,hero)
 const audio=createAudio()
+const doors=makeDoors(scene,audio)
+const trials=createTrials(scene)
+const introduced=new Set()
+let transit,stepDistance=0,exitDelay=0
 let muted=false
 try{muted=localStorage.getItem('aw-muted')==='1'}catch{}
 function setSound(m){
@@ -110,7 +117,7 @@ function persist(){
 }
 function autosave(){
   checkpoint=run.save()
-  journal.save=checkpoint
+  remember(journal,checkpoint)
   persist()
 }
 function depart(id,save={},retry=false){
@@ -118,10 +125,69 @@ function depart(id,save={},retry=false){
   if(retry){run.p.hp=run.p.max;run.charge=100;run.secondChance=true}
   resetWorld()
   autosave()
-  if(!retry&&(!save.id||save.arriving))openMenu('story')
+  if(!retry&&(!save.id||save.arriving))callout(run.map.voice,run.map.line)
   else toast(retry?'Signal restored · Burst ready':'Journey resumed')
 }
+function cross(gate){
+  transit={gate,age:0}
+  input.reset()
+  audio.play('portal')
+  const cover=$('#crossing')
+  cover.hidden=false
+  cover.style.setProperty('--color','#'+gate.hue.toString(16).padStart(6,'0'))
+  cover.textContent=gate.title
+}
+function travel(dt){
+  const {gate,age}=transit
+  const cover=$('#crossing')
+  transit.age+=dt
+  cover.style.opacity=min(1,transit.age/.32,(1.05-transit.age)/.4)
+  if(age<.34&&transit.age>=.34){
+    const id=gate.id
+    if(id===0)newRun()
+    else if(id===-1){
+      run.saveSquare()
+      newRun(true,run.squareSave)
+    }else{
+      const carry=run.phase==='free'&&(!run.realm||id===run.realm+1)
+      depart(id,journal.routes?.[id]??(carry?loadout(run):{}))
+    }
+    fx.burst(run.p.x,1,run.p.z,gate.hue,52,5,.85,1)
+  }
+  if(transit.age>1.05){
+    cover.hidden=true
+    transit=null
+  }
+}
+function afterGuardian(){
+  const {realm,map,p}=run
+  if(realm){
+    completeJourney(journal,run)
+    persist()
+  }
+  run.phase='free'
+  run.encounter=run.trial=null
+  run.foes.length=0
+  run.p.attack=run.p.cast=run.p.dodge=0
+  p.hp=p.max;p.mp=60
+  doors.refresh(run,journal)
+  const unlocked=realm&&cast.find(c=>c.unlock===realm)
+  const final=realm===5
+  const text=final?ending(journal.tickets):realm?map.end:'The last train has pulled into the square. A gate opens beyond the rift.'
+  const title=final?(text===homecoming?'Homecoming':'First light'):realm?'Line restored':'Rift sealed'
+  callout(title,text)
+  if(unlocked||final)toast(final?Math.floor(run.clock/60)+' min · '+run.kills+' defeated':unlocked.name+' joined the party')
+  exitDelay=1.2
+  steer=0
+  yaw=Math.atan2(p.x-run.exit.x,p.z-run.exit.z)
+  pitch=.12
+}
 function resetWorld(){
+  doors.refresh(run,journal)
+  exitDelay=.55
+  stepDistance=0
+  $('#toast').textContent=''
+  $('#banner').textContent=''
   $('#radio').textContent=''
   run.hero=journal.hero
   bearer(run.hero)
@@ -159,11 +225,6 @@ function onMenu(action){
   const from=menu
   menu='';closeMenu();audio.play('click')
   if(action==='journey'){previousMenu=from;openMenu('journey');return}
-  if(action==='cancel'){openMenu('journey');return}
-  if(action==='overwrite'){action='visit-'+run.destination}
-  else if(action.startsWith('visit-')&&journal.save){
-    run.destination=+action.slice(6);openMenu('confirm');return
-  }
   if(action==='back'&&previousMenu){openMenu(previousMenu);return}
   if(action.startsWith('hero-')){
     const id=action.slice(5)
@@ -172,22 +233,11 @@ function onMenu(action){
     }
     openMenu('journey');return
   }
-  if(action==='continue'&&journal.save)depart(journal.save.id,journal.save)
-  if(action==='board'){
-    const next=run.realm+1
-    depart(next,loadout(run))
-  }
-  if(action.startsWith('visit-')){
-    const id=+action.slice(6)
-    if(maps[id]&&id<=journal.cleared+1)depart(id)
-  }
   if(action==='retry')depart(checkpoint.id,checkpoint,true)
-  if(action==='home')newRun()
-  if(action==='free'){run.p.attack=run.p.cast=run.p.dodge=0;run.phase='free';run.p.hp=run.p.max;run.p.mp=60}
   if(action.startsWith('equip-'))run.equip(action.slice(6))
   if(action==='explore')newRun()
-  if(action==='square'||action==='restart'){
-    const arena=action==='square'||run.wave>0||(!run.p.dead&&run.p.z<19.5)
+  if(action==='restart'){
+    const arena=run.wave>0||(!run.p.dead&&run.p.z<19.5)
     if(arena&&!run.squareSave)run.saveSquare()
     newRun(arena,run.squareSave)
     if(arena&&action==='restart'){run.p.z=camZ=-1.42;run.startWave()}
@@ -206,16 +256,18 @@ function journey(){
   else if(!menu&&run.phase!=='dying'){previousMenu='';openMenu('journey')}
 }
 function pause(){
+  if(transit)return
   if(menu==='journey')onMenu('back')
-  else if(menu==='confirm')onMenu('cancel')
   else if(menu==='pause')onMenu('resume')
   else if(!menu&&run.phase!=='dying')openMenu('pause')
 }
 function cycleBlade(){
+  if(transit)return
   if(menu)return
   if(!run.switchBlade())toast('Clear the Arcade patrol or find the rooftop cache')
 }
 function command(key){
+  if(transit)return false
   if(key==='KeyT'){journey();return true}
   if(key==='KeyR'&&!menu){cycleBlade();return true}
   if(key==='KeyM'){setSound(!muted);return true}
@@ -230,9 +282,9 @@ function command(key){
   return false
 }
 const input=inputManager(canvas,{
-  blocked:()=>!!menu,command,unlock:()=>audio.unlock(),
+  blocked:()=>!!menu||!!transit,command,unlock:()=>audio.unlock(),
   orbit(dx,dy,mouse=false){
-    if(menu)return
+    if(menu||run.ride)return
     // Q is an explicit lock. Small hand movements mustn't knock it off.
     if(mouse&&run.lock)return
     yaw+=dx;pitch=max(-.085,min(.77,pitch+dy));orbit=2.2;steer=0
@@ -240,8 +292,8 @@ const input=inputManager(canvas,{
   }
 })
 $('#blade').onclick=cycleBlade
-$('#line').onclick=journey
-$('#map').onclick=journey
+$('#line').onclick=()=>{if(!transit)journey()}
+$('#map').onclick=()=>{if(!transit)journey()}
 $('#pause').onclick=pause
 $('#sound').onclick=()=>setSound(!muted)
 $('#full').onclick=full
@@ -252,11 +304,30 @@ document.addEventListener('visibilitychange',()=>{
 canvas.addEventListener('wheel',e=>{
   if(!menu)zoom=min(2.4,max(-1.5,zoom+e.deltaY*.004))
 },{passive:true})
+function panAt(e){
+  const dx=e.x-run.p.x,dz=e.z-run.p.z
+  return .72*(dx*cos(yaw)-dz*sin(yaw))/max(3,hypot(dx,dz))
+}
 function event(name,data){
   const p=run.p
   switch(name){
+    case 'launch':
+      steer=0;orbit=0;yaw=data.heading
+      audio.play('portal')
+      toast('Skyrail · Steer left and right')
+      break
+    case 'touchdown':
+      audio.play('land');shake=.12
+      if(data)toast('Skyrail · '+data+'/4 rings · +'+(data*15)+'% burst')
+      break
+    case 'trial':toast(data);audio.play(data.startsWith('Guardian')?'upgrade':'danger');break
+    case 'resonance':
+      audio.play('perfect',panAt(data))
+      fx.ring(data.x,data.y+.06,data.z,0xffdb87,3.8,.44)
+      fx.burst(data.x,data.y+1,data.z,0xffde81,35,3,.6,1)
+      break
     case 'chime':
-      audio.play('pickup');fx.burst(data.x,data.y,data.z,0xa0fffd,24,3,.32,1)
+      audio.play('pickup',panAt(data),data.interval);fx.burst(data.x,data.y,data.z,0xa0fffd,24,3,.32,1)
       if(run.chimes.size===1)toast('Bell note · +4 HP and +10% burst')
       break
     case 'charging':toast('Land hits to charge '+cast.find(c=>c.id===run.hero).power);break
@@ -265,25 +336,34 @@ function event(name,data){
       const info=cast.find(c=>c.id===run.hero)
       const tint=parseInt(info.color.slice(1),16)
       toast(info.power)
-      audio.play('upgrade');audio.play('cast')
+      audio.play('burst')
       shake=.12;slow=.29
       for(let i=0;i<3;i++)fx.ring(p.x,p.y+i*.21,p.z,i===1?0xffedb5:tint,data*(.88+.06*i),.43+i*.13)
       fx.burst(p.x,p.y+1,p.z,tint,100,14,1.14,1)
       break
     }
     case 'save':autosave();break
-    case 'danger':toast(data);audio.play('select');break
+    case 'danger':toast(data);audio.play('danger');break
     case 'sealed':toast('Light all five stations to wake the guardian');break
     case 'spring':
       audio.play('upgrade');fx.beam(p.x,p.y,p.z,0x66ffeb)
       toast('Wellspring · +5 max HP and full burst');break
     case 'ticket':
       if(!journal.tickets.includes(run.realm))journal.tickets.push(run.realm)
-      audio.play('upgrade');openMenu('ticket');break
+      persist()
+      audio.play('upgrade');callout('Ticket '+journal.tickets.length+' / 5',run.map.memory)
+      toast(journal.tickets.length===5?'The last stop has changed':'+10 max HP · Burst restored')
+      break
     case 'station':
+      doors.refresh(run,journal)
       audio.play('pickup')
       if([1,4].includes(run.cleared.size))callout(run.map.voice,radio[run.realm][run.cleared.size===1?0:1])
       if(run.cleared.size===1)toast((input.pad?'LB':'Q')+' faces the next stop · Follow the gold marker')
+      if(data.index===1){
+        const {start}=run.map.rail
+        toast('Jump on the mint arrows to ride the skyrail')
+        fx.beam(start.x,0,start.z,0x68ffcf)
+      }
       if([2,3,5].includes(run.cleared.size))toast(run.cleared.size===5?'Five stations lit · Terminus open':data.name+' · Checkpoint saved')
       break
     case 'patrol':
@@ -296,7 +376,7 @@ function event(name,data){
       break
     case 'equip':{
       const color=parseInt(data.color.slice(1),16)
-      audio.play('upgrade')
+      audio.play('equip')
       fx.ring(p.x,p.y,p.z,color,2.4,.48)
       fx.burst(p.x,p.y+1,p.z,color,36,3,.44,-5)
       toast(data.name+' equipped   ·   '+(input.touch?'Tap blade':'R')+' to switch')
@@ -310,13 +390,18 @@ function event(name,data){
       break
     }
     case 'spawn':
+      if(!introduced.has(data.kind)){
+        introduced.add(data.kind)
+        if(data.kind==='manta')callout('Tideweaver','Cast Starfall to interrupt its net, or run through the gap toward it.')
+        if(data.kind==='hare')callout('Tickjack','It leaps twice. Strike after the second landing.')
+      }
       fx.ring(data.x,data.y,data.z,0xcb53ff,1.7,.62)
       fx.burst(data.x,data.y+.1,data.z,0x9647ff,21,2.4,.42,-9)
       break
     case 'wave':
       $('#radio').textContent=''
       showWave(data,run)
-      audio.setBattle(true);audio.play('spawn')
+      audio.setBattle(true,run.realm?run.encounter.index===6:data===3);audio.play('spawn')
       if(!run.realm&&data===1){fx.burst(0,1.4,-5,0xa456ff,70,6,.43,-5);fx.ring(0,0,-5,0x9752ff,7,.6)}
       orbit=0;followTime=0
       if(!input.mouseLook){
@@ -341,7 +426,7 @@ function event(name,data){
       flash=19
       freeze=max(freeze,heavy?.066:.032)
       shake=max(shake,heavy?.105:.042)
-      audio.play('hit')
+      audio.play(e.kind==='guard'&&(e.armored||e.broken>1)?'shield':heavy?'heavy':'hit',panAt(e))
       break
     }
     case 'eclipse':
@@ -351,13 +436,13 @@ function event(name,data){
       break
     case 'warning': toast('Jump over the shockwave');break
     case 'quake':
-      audio.play('cast');shake=.18
+      audio.play('quake');shake=.18
       fx.burst(data.x,.27,data.z,0xff2077,75,7,.54)
       break
     case 'kill':
       fx.burst(data.x,data.y+1.3,data.z,0xc799ff,37,4.2,.42,-4)
       if(data.boss){slow=.94;fx.beam(data.x,0,data.z,0xaf8bff)}
-      audio.play('kill');break
+      audio.play('kill',panAt(data));break
     case 'cast': audio.play('cast');followTime=.62;break
     case 'beam':
       fx.beam(data.x,max(0,ground(data.x,data.z)),data.z,0x48deff)
@@ -371,12 +456,12 @@ function event(name,data){
       fx.ring(p.x,p.y,p.z,0x78edff,run.gifts.has('blink')?3.8:1.4)
       audio.play('dodge');break
     case 'perfect':
-      slow=.52;toast('Perfect dodge   +15 MP');audio.play('pickup');break
+      slow=.52;toast('Perfect dodge   +15 MP');audio.play('perfect');break
     case 'jump':
       audio.play('jump');fx.ring(p.x,p.y,p.z,0x68dcff,1.1,.31)
       fx.burst(p.x,p.y,p.z,0x91e8ff,11,2,.24);break
-    case 'land':fx.burst(p.x,p.y,p.z,0x9fdcff,14,1.7,.18);break
-    case 'strike':audio.play(data.boss?'swing4':'swing2');break
+    case 'land':stepDistance=0;audio.play('land');fx.burst(p.x,p.y,p.z,0x9fdcff,14,1.7,.18);break
+    case 'strike':audio.play(data.boss?'swing4':'swing2',panAt(data));break
     case 'slam':
       if(data.blast)fx.beam(data.tx,0,data.tz,0xd63194)
       else fx.ring(data.tx,0,data.tz,0xfe265a,data.rad,.25)
@@ -385,8 +470,8 @@ function event(name,data){
     case 'low': toast('Need '+run.cost+' MP');break
     case 'lock':
       if(!data&&run.live.length===0){
-        if(run.realm){
-          const goal=run.waypoint
+        if(run.realm||atStation(run)||run.exit){
+          const goal=run.exit||(run.realm?run.waypoint:run.gates[0])
           yaw=Math.atan2(p.x-goal.x,p.z-goal.z)
           pitch=run.onStairs?.3:.12;orbit=1.2
         }else toast('No target in range')
@@ -400,11 +485,7 @@ function event(name,data){
     case 'return':toast('Returned to safety');break
     case 'choice':case 'victory':case 'defeat':
       audio.setBattle(false);audio.play(name==='choice'?'upgrade':name)
-      if(name==='victory'&&run.realm){
-        journal.cleared=max(journal.cleared,run.realm)
-        journal.save=run.realm<5?{...new Campaign(run.realm+1,undefined,loadout(run)).save(),arriving:true}:null
-        persist()
-      }
+      if(name==='victory'){afterGuardian();break}
       openMenu(name)
       break
     case 'gift': audio.play('upgrade');toast(data.name+'   ·   Power gained');break
@@ -492,13 +573,19 @@ function frameCamera(dt){
     const base=high?.34:street?.12:.16
     pitch+=(base-pitch)*damp(2)
   }
+  if(run.ride){
+    yaw=approachAngle(yaw,p.yaw,damp(7))
+    pitch+=(.13-Math.atan2(p.vy,34)*.83-pitch)*damp(8)
+    fx.burst(p.x,p.y+.13,p.z,0x76fff2,2,2,.22,1)
+  }
   camX+=(p.x-camX)*damp(16);camZ+=(p.z-camZ)*damp(16)
-  camY+=(max(-.4,p.y)-camY)*damp(6.7)
+  camY+=(max(-.4,p.y)-camY)*damp(run.ride?16:6.7)
   const focus=1.82+.26*battle
-  const dist=(5.84+battle*1.66+zoom+max(0,min(2.35,(1-camera.aspect)*4)))
-  const tilt=pitch+.175*battle
+  const plaza=street?max(0,min(1,(p.z-93)/10)):0
+  const dist=(5.84+plaza*1.95+battle*1.66+zoom+max(0,min(2.35,(1-camera.aspect)*4)))
+  const tilt=pitch+.175*battle-plaza*.033
   const radius=dist*cos(tilt)
-  const right=(1-battle)*min(.88,camera.aspect*.53)
+  const right=(1-battle)*(1-plaza*.9)*min(.88,camera.aspect*.53)
   // Place the hero slightly left of the vanishing point until combat pulls back the camera.
   camera.position.set(camX+sin(yaw)*radius+cos(yaw)*right,camY+focus+dist*sin(tilt)+.28,camZ+cos(yaw)*radius-sin(yaw)*right)
   const anchor={x:camX,y:camY+1.25,z:camZ}
@@ -513,7 +600,7 @@ function frameCamera(dt){
   camera.position.x+=(Math.random()-.5)*shake
   camera.position.y+=(Math.random()-.5)*shake
   shake*=Math.exp(-dt*14)
-  camera.fov=54+2*battle+(1-chaseDistance)*24+(p.dodge?sin(p.dodge*Math.PI)*4:0)
+  camera.fov=54+plaza*min(49,max(0,(1.06-camera.aspect)*67))+(run.ride?12:0)+2*battle+(1-chaseDistance)*24+(p.dodge?sin(p.dodge*Math.PI)*4:0)
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
 newRun()
@@ -524,22 +611,34 @@ function animate(now){
   last=now
   const control=input.read(dt,yaw)
   if(menu){requestAnimationFrame(animate);return}
-  freeze-=dt;slow-=dt
+  if(transit)travel(dt)
+  freeze-=dt;slow-=dt;exitDelay-=dt
   const step=freeze>0?0:slow>0?dt*.34:dt
-  if(step>0){
+  if(step>0&&!transit){
     const n=Math.ceil(step*75)
     for(let i=0;i<n&&!menu;i++){
       run.step(step/n,control,yaw)
       control.press.clear()
     }
   }
+  if(!menu&&!transit&&exitDelay<=0){
+    const gate=doors.entered(run)
+    if(gate)cross(gate)
+  }
+  const p=run.p
+  if(!transit&&!menu&&!p.airborne&&p.speed>.38&&!p.attack&&!p.dodge&&!p.dead){
+    stepDistance+=p.speed*step
+    if(stepDistance>.26){audio.play('step');stepDistance-=.26}
+  }
   frameCamera(dt)
   actors(step)
   world(run.time,camera,run.phase,run.taken,run.eclipse,run.unlocked.has('veil'),run.realm)
   signals(run,camera)
+  doors.update(run,camera)
+  trials(run,run.time)
   inversion=min(1,max(0,inversion+(run.eclipse?1:-1)*step*1.12))
   buildings.visible=!run.realm&&inversion<1
-  if(landscape)landscape.update(run.time,camera)
+  if(landscape)landscape.update(run.time,camera,run)
   else city.update(step,run.time,camera,inversion,clearance)
   eclipse(camera,run.time,run.realm?inversion*.67:inversion,run.encounter)
   fx.update(step,run.time,camera,run.p)

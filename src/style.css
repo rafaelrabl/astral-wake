@@ -362,7 +362,6 @@ h2{font:600 clamp(28px,4vw,52px) Cinzel,serif;letter-spacing:1px;margin:10px 0 1
 #line kbd{font-size:10px}
 #map{position:absolute;right:var(--pad);top:calc(4vh + 47px);width:clamp(112px,12vw,165px);background:radial-gradient(ellipse,#091229e8 0%,#09122999 48%,transparent 73%)}
 #map canvas{display:block;width:100%;filter:drop-shadow(0 1px 3px #010613)}
-#menu .train-call{color:#fce5b5;margin-top:20px}
 #menu .actions{flex-wrap:wrap}
 #menu.rail{
   max-width:644px;border:1px solid #ad9c7969;outline:1px solid #bdab7145;outline-offset:-7px;
@@ -370,28 +369,23 @@ h2{font:600 clamp(28px,4vw,52px) Cinzel,serif;letter-spacing:1px;margin:10px 0 1
 }
 #menu.rail h2{font-size:clamp(25px,4vw,40px);margin:8px 0 16px}
 #menu.rail .lead{font-size:clamp(17px,2.1vw,21px);line-height:1.52;color:#f1f6ff;text-wrap:pretty}
-#menu .speaker,.rail h3,.stub,.stops small,.passengers small,.legend{text-transform:uppercase;letter-spacing:1.65px;font-size:11px}
+#menu .speaker,.rail h3,.stub,.passengers small,.legend{text-transform:uppercase;letter-spacing:1.65px;font-size:11px}
 #menu .speaker,.stub{color:#ffdc91;margin-bottom:12px}
 .stub{display:flex;align-items:center;justify-content:center;gap:13px;font-weight:600}
 .ticket-stamp{width:41px;fill:none;stroke:currentColor;stroke-width:2}
 #menu[data-screen=journey]{text-align:left;max-width:900px;padding:clamp(21px,3vw,34px)}
-.rail-top,.rail-foot,.passengers,.stops button,.legend{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rail-top,.rail-foot,.passengers,.legend{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .rail-top{border-bottom:1px solid #cfe7ff40;padding-bottom:15px}
 #menu .rail-top h2{margin-bottom:0;font-size:clamp(22px,3vw,32px)}
 .rail-top .stub{margin:0;white-space:nowrap;letter-spacing:1px}
 .rail-grid{display:grid;grid-template-columns:1fr 1.15fr;align-items:center;gap:clamp(22px,4vw,48px);padding:20px 0}
 #menu .travel-hint{margin-top:16px;color:#c3d6e8;font-size:14px}
-#menu .board button{margin-top:23px}
 .rail h3{margin:0 0 11px;color:#ffe3ab}
 #menu .passengers button{padding:10px 5px;width:33%;border-radius:1px}
 .passengers b{color:var(--ink);font:600 16px Cinzel,serif}
 .passengers small{display:block;letter-spacing:.9px;font-size:9px;margin-top:4px}
 #menu .passengers button[aria-pressed=true]{border-color:var(--ink);background:color-mix(in srgb,var(--ink) 17%,#0d162a)}
 #menu .rail-grid .ability{margin:12px 0 18px;font-size:14px;min-height:42px}
-#menu .stops button{border-radius:0;padding:7px 10px;width:100%;border:0;border-bottom:1px solid #aebdd62b;box-shadow:none;background:none;line-height:1.3}
-#menu .stops button:hover:enabled{background:#98d5ff18;translate:none}
-.stops i{color:#ffe2a9;font:600 14px Cinzel,serif;width:23px}
-.stops small{margin-left:auto;letter-spacing:1.1px;color:#9be7ef;font-size:10px}
 #menu.rail button:disabled{opacity:.55;cursor:default;translate:none}
 .rail-foot{padding-top:17px;border-top:1px solid #cfe7ff40;font-size:14px;color:#c5d9ec}
 .rail-foot span{flex:1}
@@ -425,7 +419,7 @@ h2{font:600 clamp(28px,4vw,52px) Cinzel,serif;letter-spacing:1px;margin:10px 0 1
 .board a{margin:12px 0 0 1em;color:var(--ice);text-decoration-color:#7fdcff80;white-space:nowrap;display:inline-block;font-size:14px}
 .board a:hover{color:white}
 #radio:not(:empty){
-  position:absolute;bottom:15%;left:50%;transform:translateX(-50%);width:min(43%,500px);
+  position:absolute;bottom:18%;left:50%;transform:translateX(-50%);width:min(43%,500px);
   background:linear-gradient(90deg,transparent,#08122cdb 13%,#08122cdb 87%,transparent);
   padding:12px 23px;text-align:center;color:#fff4d2;line-height:1.4;font-size:16px;letter-spacing:.25px;text-wrap:pretty
 }
@@ -433,3 +427,30 @@ h2{font:600 clamp(28px,4vw,52px) Cinzel,serif;letter-spacing:1px;margin:10px 0 1
 #shards.tickets:before{content:"";width:20px;height:13px;background:linear-gradient(90deg,#ffdfa4 68%,#70451d 68% 72%,#ffdfa4 72%);clip-path:polygon(0 0,100% 0,100% 32%,86% 50%,100% 68%,100% 100%,0 100%,0 68%,14% 50%,0 32%)}
 @media(max-width:900px),(max-height:540px){#radio:not(:empty){bottom:auto;top:24%;font-size:13px;width:min(78%,460px)}}
 @media(max-width:540px){#radio:not(:empty){top:25%;width:92%}}
+.destination{
+  position:absolute;transform:translate(-50%,-100%);text-align:center;min-width:175px;
+  padding:6px 21px 8px;white-space:nowrap;line-height:1.28;
+  background:linear-gradient(90deg,transparent,#05091cef 17%,#05091cef 83%,transparent);
+  border-block:1px solid;border-image:linear-gradient(90deg,transparent,var(--hue),transparent) 1
+}
+.destination small{display:block;color:var(--hue);text-transform:uppercase;font-size:10px;font-weight:600;letter-spacing:2px;margin-bottom:3px}
+.destination b{font:600 clamp(14px,1.3vw,20px)/1.1 Cinzel,serif;color:#fff}
+.destination:after{content:'';position:absolute;bottom:-4px;left:calc(50% - 3px);width:6px;height:6px;transform:rotate(45deg);background:var(--hue);box-shadow:0 0 10px var(--hue)}
+#crossing{position:fixed;inset:0;pointer-events:none;z-index:5;display:grid;place-items:center;opacity:0;
+  background:radial-gradient(ellipse at center,color-mix(in srgb,var(--color) 27%,#060715),#050718 68%);
+  font:600 clamp(21px,4vw,47px) Cinzel,serif;letter-spacing:2px;text-shadow:0 0 28px var(--color)}
+#trial{position:absolute;top:17%;left:50%;transform:translateX(-50%);color:#fff3ce;text-align:center;padding:5px 24px;
+  font-size:clamp(13px,1.32vw,20px);background:linear-gradient(90deg,transparent,#090c27de 12%,#090c27de 88%,transparent)}
+.mix{display:flex;gap:6%;padding:1px 0 15px;font-size:14px;color:#e3ecff}
+.mix label{flex:1;display:flex;gap:8px;align-items:center}
+.mix input{flex:1;min-width:0;width:60px;accent-color:#ffdc91;cursor:pointer}
+.mix output{min-width:33px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.legend span:last-child:before{content:'◎';color:#ffe6b7}
+@media(max-width:640px),(max-height:490px){
+  .destination{min-width:112px;padding:4px 11px 6px}
+  .destination b{font-size:12px}
+  .destination small{font-size:9px;letter-spacing:1px;margin:0}
+  #trial{top:26%;width:min(94%,400px)}
+  .mix{flex-wrap:wrap;font-size:12px;gap:5px 15px}
+  .mix label{min-width:155px}
+}

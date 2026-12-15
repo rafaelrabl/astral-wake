@@ -1,4 +1,4 @@
-import {cast,chapters,roman,ending,homecoming} from './line.js'
+import {cast,roman,ending} from './line.js'
 import {journal} from './progress.js'
 
 const {min,max,PI}=Math
@@ -37,6 +37,20 @@ export function chart(canvas,run,angle){
     if(done)disc(c,x,z,r*.76,'#0c182b')
     if(t.index===6)disc(c,x,z,r*.5,'#651653')
   }
+  const rail=run.map.rail
+  if(run.cleared.has(1)&&!run.cleared.has(rail.end.index)){
+    c.setLineDash([r*.7,r*.65])
+    c.strokeStyle='#71ffdb';c.lineWidth=r*.38
+    c.beginPath()
+    for(const q of rail.clearance)c.lineTo(X(q),Z(q))
+    c.stroke()
+    c.setLineDash([])
+  }
+  for(const g of run.gates){
+    disc(c,X(g),Z(g),r*.69,'#08172a')
+    disc(c,X(g),Z(g),r*.48,g.id?'#92edff':'#ffe6b7')
+    disc(c,X(g),Z(g),r*.29,'#142d40')
+  }
   c.save()
   c.translate(X(run.p),Z(run.p));c.rotate(-angle)
   c.beginPath();c.moveTo(0,-r*1.95);c.lineTo(r*1.2,r*1.34);c.lineTo(0,r*.86);c.lineTo(-r*1.2,r*1.34);c.closePath()
@@ -49,47 +63,28 @@ const ticketMark='<svg class="ticket-stamp" viewBox="0 0 96 52"><path d="M1 1h94
 export function railMenu(type,run){
   const {realm:n,map}=run
   const download=globalThis.__GAME_FILES__?'':'<a href="/Astral-Wake.html" download="Astral-Wake.html">Download offline</a>'
-  const last=n===5,complete=ending(journal.tickets)===homecoming
   const stamp='<div class="stub">'+ticketMark+'<span>'+journal.tickets.length+' / 5 tickets</span></div>'
-  if(type==='confirm')return label('Change trains','Start a new journey?')+
-    '<p>Leaving for '+chapters[run.destination].name+' replaces the saved checkpoint. You keep your tickets and characters.</p><div class="actions">'+key('cancel','Go back')+key('overwrite','Start fresh',true)+'</div>'
   if(type==='journey'){
     const active=run.inStreet||run.phase==='battle'
     const hero=cast.find(c=>c.id===run.hero)
-    const intro=n?map.name:'The Last Train'
-    const message=n?(journal.tickets.includes(n)?map.memory:map.clue):'The train that disappeared eleven years ago has pulled into Eclipse Square. Your sister is still at the wheel.'
-    const start=journal.save?key('continue','Continue · '+chapters[journal.save.id].name,true):key('visit-1','Board the train',true)
-    return '<div class="rail-top">'+label(n?'Chapter '+roman[n]+'  /  The Last Train':'Astral Wake  /  Story',intro)+stamp+'</div>'+
+    const message=n?(journal.tickets.includes(n)?map.memory:map.clue):'From Starfall Station, head straight down the tracks to play the prologue. The right portal leads to the story. The left takes you to the arena.'
+    const done=run.phase==='free'
+    const summary=n?(done?(n===5?ending(journal.tickets):map.end):map.line):'A train lost eleven years ago has pulled into Starfall Arcade. Riven’s sister is still at the wheel.'
+    return '<div class="rail-top">'+label(n?'Chapter '+roman[n]+'  /  The Last Train':'Starfall Station',n?map.name:'The Last Train')+stamp+'</div>'+
     '<div class="rail-grid"><section>'+
-    (n?'<canvas id="atlas" width="520" height="520" aria-label="Map of '+map.name+'"></canvas><div class="legend"><span>Station</span><span>Spring</span><span>Guardian</span></div>':
-    '<p class="lead">'+message+'</p><p class="travel-hint">Five chapters · About 30 min · Saves after each station</p><div class="board">'+start+download+'</div>')+
-    (n?'<p class="travel-hint">'+message+'</p>':'')+
-    '</section><section><h3>Passengers</h3><div class="passengers">'+
+    (n?'<canvas id="atlas" width="520" height="520" aria-label="Map of '+map.name+'"></canvas><div class="legend"><span>Station</span><span>Spring</span><span>Guardian</span><span>Gate</span></div>':
+    '<p class="lead">'+summary+'</p>')+
+    '<p class="travel-hint">'+message+'</p></section><section><h3>Party</h3><div class="passengers">'+
     cast.map(c=>{
       const locked=journal.cleared<c.unlock
       return '<button style="--ink:'+c.color+'" '+(locked||active?'disabled':'data-op="hero-'+c.id+'"')+' aria-pressed="'+(run.hero===c.id)+'"><b>'+c.name+'</b><small>'+(locked?'Clear '+roman[c.unlock]:c.title)+'</small></button>'
     }).join('')+'</div><p class="ability"><b style="color:'+hero.color+'">'+hero.power+'</b> · '+hero.trait+(active?' Switch between fights.':'')+'</p>'+
-    '<h3>Stations</h3><div class="stops">'+chapters.slice(1).map((m,i)=>{
-      const open=i<=journal.cleared
-      return '<button '+(!open||n===i+1?'disabled':'data-op="visit-'+(i+1)+'"')+'><i>'+roman[i+1]+'</i>'+m.name+'<small>'+(journal.tickets.includes(i+1)?'Ticket  ✦':!open?'Locked':n===i+1?'Here':journal.cleared>i?'Replay':'Board')+'</small></button>'
-    }).join('')+'</div></section></div>'+
-    '<div class="rail-foot"><span>'+(n?'Travel time  '+clock(run.clock)+'  ·  '+run.cleared.size+'/5 stations lit':'Play the city first to carry your powers aboard.')+'</span>'+key('back',n?'Back':'Back to city',!!n)+'</div>'
-  }
-  if(type==='ticket')return stamp+label('Lost passenger  /  '+roman[n],'A ticket home')+
-    '<p class="lead">'+map.memory+'</p><p class="details">+10 max HP · Burst restored · '+(complete?'The last stop has changed.':'Find all five for another ending.')+'</p><div class="actions">'+key('resume','Return to the line',true)+'</div>'
-  if(type==='story')return stamp+label('Chapter '+roman[n]+'  /  The Last Train',map.name)+
-    '<p class="speaker">'+map.voice+'</p><p class="lead">'+map.line+'</p><p class="details">Light all five stations in any order. Defeat '+map.boss+'.</p><div class="actions">'+
-    key('resume','Step off the train',true)+key('journey','Map & characters')+'</div>'
-  if(type==='victory'&&n){
-    const unlocked=cast.find(c=>c.unlock===n)
-    return stamp+label('Chapter '+roman[n]+'  /  '+map.name,last?(complete?'Homecoming':'First light'):'Line restored')+
-      '<p class="lead">'+(last?ending(journal.tickets):map.end)+'</p><p class="details">'+
-      (unlocked?unlocked.name+' joined the crew · ':'')+clock(run.clock)+' journey · '+run.kills+' defeated'+
-      (last&&!complete?' · Find all five tickets to change the ending.':'')+'</p><div class="actions">'+
-      (last?key('home','Return to the city',true):key('board','Next · '+chapters[n+1].name,true))+key('journey','Map & characters')+'</div>'
+    (n?'<h3>'+(done?'Line restored':map.voice)+'</h3><p class="travel-hint">'+summary+'</p><p class="travel-hint">Gold gates at cleared stations lead home. You keep your checkpoint in each world.</p>':
+    '<h3>Station gates</h3><p class="travel-hint">Defeat guardians to open more portals around the plaza. Step into a gate to revisit that world. Your progress saves at each station.</p><div class="board">'+download+'</div>')+
+    '</section></div><div class="rail-foot"><span>'+(n?'Travel time  '+clock(run.clock)+'  ·  '+min(5,run.cleared.size)+'/5 stations lit  ·  '+run.kills+' defeated':journal.cleared+' / 5 worlds cleared')+'</span>'+key('back','Back',true)+'</div>'
   }
   if(type==='defeat'&&n)return label(map.name,'Missed connection')+
     '<p>'+(run.encounter?.index===6?map.hint:'Dodge through a warning circle just before it fills. Break shields with Starfall or a combo finisher.')+'</p>'+
-    '<p class="details">Retry with full health, a full burst and 20% damage resistance until you clear a station.</p><div class="actions">'+key('retry','Retry from checkpoint',true)+key('home','Back to city')+'</div>'
+    '<p class="details">Retry with full health, a full burst and 20% damage resistance until you clear a station.</p><div class="actions">'+key('retry','Retry from checkpoint',true)+'</div>'
   return ''
 }
