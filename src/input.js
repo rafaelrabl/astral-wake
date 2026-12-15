@@ -1,8 +1,8 @@
 const bindings={
-  KeyJ:'attack',KeyX:'attack',KeyK:'cast',KeyE:'cast',ShiftLeft:'dash',ShiftRight:'dash',
+  KeyJ:'attack',KeyX:'attack',KeyK:'cast',KeyE:'interact',ShiftLeft:'dash',ShiftRight:'dash',
   KeyL:'dash',Space:'jump',KeyQ:'lock',Tab:'lock',KeyV:'burst'
 }
-const actions=['jump','dash','attack','cast','lock',null,null,'burst']
+const actions=['jump','dash','attack','cast','lock',null,'interact','burst']
 const padBit=i=>1<<i
 function buttons(pad){
   let state=0
@@ -31,7 +31,7 @@ export function inputManager(canvas, handlers) {
   const touch=matchMedia('(pointer:coarse)').matches
   const joy=document.querySelector('#joystick')
   const menu=document.querySelector('#menu')
-  const btns=[...document.querySelectorAll('#skills button')]
+  const btns=[...document.querySelectorAll('#skills button,#interact')]
   function device(pad){
     if(padActive===pad)return
     padActive=pad
@@ -183,7 +183,7 @@ export function inputManager(canvas, handlers) {
   }
   function navigate(dt,edge,mask,lx,ly){
     const screen=menu.dataset.screen
-    if((screen==='pause'||screen==='journey')&&(edge&(padBit(1)|padBit(9)))){
+    if((screen==='pause'||screen==='journey'||screen==='gear')&&(edge&(padBit(1)|padBit(9)))){
       handlers.command('Escape')
       return
     }
@@ -249,7 +249,7 @@ export function inputManager(canvas, handlers) {
     if(rx||ry)handlers.orbit(-rx*dt*2.7,ry*dt*1.35)
     const mag=Math.min(1,Math.hypot(x,z))
     if(mag>.1)touched=true
-    return {mag,direction:yaw+Math.atan2(-x,-z),hold:mouseAttack||padAttack||held.has('attack'),press}
+    return {mag,glide:held.has('jump')||!!(padActive&&(previous&padBit(0))),direction:yaw+Math.atan2(-x,-z),hold:mouseAttack||padAttack||held.has('attack'),press}
   }
   return {read,reset,releaseMouse,resume,touch,get pad(){return padActive},get mouseLook(){return mouseLook},get touched(){return touched}}
 }

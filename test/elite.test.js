@@ -14,6 +14,8 @@ function duel(kind,realm=1,d=3){
   run.backTo(run.encounter)
   run.spawn(kind,run.p.x,run.p.z-d)
   const foe=run.foes[0]
+  assert.equal(run.p.y,run.encounter.y)
+  assert.equal(foe.y,run.encounter.y)
   function until(predicate){
     for(let i=0;i<600;i++){
       if(predicate())return
@@ -32,12 +34,13 @@ test('the original square keeps its own AI and health values',()=>{
 })
 
 test('a rammer lands on the original marker even when the player moves',()=>{
-  for(const evade of [false,true]){
+  for(const evade of [false,'strafe','jump']){
     const {run,foe,until}=duel('rammer',1,9)
     until(()=>foe.mode==='windup')
     const landing=foe.tz
     assert.ok(foe.armored)
-    if(evade)run.p.x+=4
+    if(evade==='strafe')run.p.x+=4
+    if(evade==='jump')run.p.y+=2
     until(()=>foe.mode==='recover')
     assert.ok(Math.abs(foe.z-landing)<1.6)
     assert.equal(foe.armored,false)
@@ -71,6 +74,7 @@ test('cantors fire a three-note spread, Briar fills the gaps in a second volley'
     assert.equal(run.orbs.length,count)
     until(()=>foe.mode==='recover')
     assert.equal(run.orbs.length,final)
+    assert(run.orbs.every(o=>o.y===run.encounter.y+1.32))
     assert.equal(new Set(run.orbs.map(o=>o.angle)).size,final)
     assert.equal(new Set(run.orbs.map(o=>o.id)).size,final)
   }
@@ -94,6 +98,7 @@ test('Tideweaver leaves an opening towards itself and closes on the original cas
   until(()=>run.orbs.length)
   assert.equal(run.orbs.length,11)
   for(const o of run.orbs){
+    assert.equal(o.y,run.encounter.y+1.32)
     assert.ok(Math.abs(Math.hypot(o.x-tx,o.z-tz)-rad)<1e-6)
     assert.ok(Math.cos(o.angle-foe.yaw)<.9)
     assert.ok(o.speed*o.t>rad&&o.speed<5)
@@ -160,9 +165,26 @@ test('eclipse cancels every chapter opener and deals one visible shockwave',()=>
     assert.ok(run.eclipse)
     until(()=>foe.mode==='recover')
     assert.equal(run.pulses.length,1)
+    assert.equal(run.pulses[0].y,run.encounter.y)
     assert.equal(run.orbs.length,0)
     assert.equal(events.filter(([name])=>name==='quake').length,1)
     assert.equal(foe.shield>0,false)
+  }
+})
+
+test('a shockwave on the Tide Gate hits a grounded player and passes under a jump',()=>{
+  for(const jump of [false,true]){
+    const {run,foe,until}=duel('warden',1,5)
+    run.phase='battle'
+    until(()=>foe.mode==='windup')
+    run.damage(foe,foe.max,9,true)
+    until(()=>foe.mode==='recover')
+    const [wave]=run.pulses
+    for(let i=0;i<36&&!wave.hit;i++){
+      run.step(1/60,{mag:0,direction:0,press:new Set(jump&&!i?['jump']:[])},0)
+    }
+    assert(wave.hit)
+    assert.equal(run.p.hp===run.p.max,jump)
   }
 })
 

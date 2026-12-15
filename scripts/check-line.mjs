@@ -67,7 +67,7 @@ try{
     await page.waitForTimeout(1400)
     await snap('soar')
     await page.waitForFunction(()=>document.querySelector('#goal').textContent.includes('Wave 1'),null,{timeout:35000})
-    assert.equal(await page.textContent('header h1'),'Fish Market')
+    assert.equal(await page.textContent('header h1'),'West Platform')
     assert.deepEqual(issues,[])
     console.log('Skyrail movement, shortcut landing and ambush passed.')
   }else{

@@ -5,9 +5,9 @@ const {PI,sin,cos}=Math
 const colors=[0xffbd5e,0x52dfff,0xff76bd,0xffb13e,0xabbaff,0xff592e]
 export const stationOpen=record=>!!(record.save||record.cleared||record.routes?.[1])
 export const atStation=run=>!run.realm&&run.p.z>95&&!run.inStreet&&!!run.gates?.length
-const door=(id,x,z,yaw,tag,title,hue)=>({id,x,z,yaw,tag,title,hue,y:3})
-const home=(x,z,a)=>door(0,x,z,a,'Return','Starfall Station',colors[0])
-const story=(id,x,z,yaw,tag)=>door(id,x,z,yaw,tag+'  ·  '+roman[id],chapters[id].name,colors[id])
+const door=(id,x,z,yaw,tag,title,hue,base=0)=>({id,x,z,yaw,tag,title,hue,base,y:base+3})
+const home=(x,z,a,base)=>door(0,x,z,a,'Return','Starfall Station',colors[0],base)
+const story=(id,x,z,yaw,tag,base)=>door(id,x,z,yaw,tag+'  ·  '+roman[id],chapters[id].name,colors[id],base)
 export const destination=record=>record.save?.id??Math.min(5,record.cleared+1)
 export function cityGates(record){
   if(!stationOpen(record))return []
@@ -37,15 +37,16 @@ export function gatesFor(run,record){
   const gates=[]
   if(run.phase==='free'){
     const end=run.map.courts[6]
-    gates.push(run.realm===5?home(end.x,end.z-13,0):
-      story(run.realm+1,end.x,end.z-13,0,'Next world'))
-    if(run.realm<5)gates.push(home(end.x-13,end.z,PI/2))
+    gates.push(run.realm===5?home(end.x,end.z-13,0,end.y):
+      story(run.realm+1,end.x,end.z-13,0,'Next world',end.y))
+    if(run.realm<5)gates.push(home(end.x-13,end.z,PI/2,end.y))
   }
-  gates.push(home(-9,0,PI/2))
+  const start=run.map.courts[0]
+  gates.push(home(start.x-9,start.z,PI/2,start.y))
   for(const i of run.cleared){
     if(i===6)continue
     const t=run.map.courts[i]
-    gates.push(home(t.x-12,t.z+12,PI*.75))
+    gates.push(home(t.x-12,t.z+12,PI*.75,t.y))
   }
   return gates
 }
@@ -55,8 +56,8 @@ export function canTravel(run){
 // Use a thin oriented trigger inside the opening. Walking past the jamb
 // or landing on top of it should never send you to a different world.
 export function insideGate(p,g){
-  const x=p.x-g.x,z=p.z-g.z
-  return p.y>=-.2&&p.y<3.4&&Math.abs(x*cos(g.yaw)-z*sin(g.yaw))<1.46&&Math.abs(z*cos(g.yaw)+x*sin(g.yaw))<.54
+  const x=p.x-g.x,y=p.y-g.base,z=p.z-g.z
+  return y>=-.2&&y<3.4&&Math.abs(x*cos(g.yaw)-z*sin(g.yaw))<1.46&&Math.abs(z*cos(g.yaw)+x*sin(g.yaw))<.54
 }
 // Keep independent checkpoints so taking a detour through an old world
 // never discards a half-finished later one. Older saves have a single slot.

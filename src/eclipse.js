@@ -96,7 +96,7 @@ export function createEclipse(scene) {
     material.uniforms.uAmount.value=Math.min(1,amount)
     // The camera can back out past the curb during an aerial combo.
     // Keep it and its mirror inside the vault even on the outermost edge.
-    dome.position.set(center?.x||0,0,center?.z||0)
+    dome.position.set(center?.x||0,center?.y||0,center?.z||0)
     dome.scale.setScalar(Math.max(1,(camera.position.distanceTo(dome.position)+2.1)/24))
   }
 }

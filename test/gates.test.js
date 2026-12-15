@@ -88,6 +88,11 @@ test('every station gains a reachable return gate, every guardian opens the corr
       assert.equal(g.id,0)
       const t=r.map.courts[n]
       assert.equal(tileAt(r.map,g.x,g.z),t)
+      assert.equal(g.base,t.y)
+      assert.equal(g.y,t.y+3)
+      assert(insideGate({...g,y:t.y},g))
+      assert(!insideGate({...g,y:t.y-.21},g))
+      assert(!insideGate({...g,y:t.y+3.5},g))
       r.backTo(t)
       walk(r,g,()=>insideGate(r.p,g))
       assert(canTravel(r))
@@ -98,6 +103,7 @@ test('every station gains a reachable return gate, every guardian opens the corr
     completeJourney(data,r)
     const exit=gatesFor(r,data)[0]
     assert.equal(exit.id,i===5?0:i+1)
+    assert.equal(exit.base,r.map.courts[6].y)
     walk(r,exit,()=>insideGate(r.p,exit))
     assert.equal(r.phase,'free')
     assert.equal(reload(data).cleared,i)
@@ -125,6 +131,8 @@ for(const map of maps.slice(1))test('skyrail delivers the player into '+map.rail
   let rings=0
   const r=new Campaign(map.id,name=>{if(name==='resonance')rings++},{cleared:[1],checkpoint:1,charge:0})
   const {start,end}=map.rail
+  assert.equal(start.y,map.courts[1].y)
+  assert.equal(end,map.courts[2])
   walk(r,start,()=>Math.hypot(r.p.x-start.x,r.p.z-start.z)<.2)
   r.step(frame,{press:new Set(['jump']),mag:0,direction:0},0)
   assert(r.ride)
@@ -138,6 +146,7 @@ for(const map of maps.slice(1))test('skyrail delivers the player into '+map.rail
   assert.equal(rings,4)
   assert.equal(r.charge,60)
   assert(!r.ride)
+  assert.equal(r.p.y,end.y)
   r.step(frame,{mag:0,direction:0,press:new Set()},0)
   assert.equal(r.encounter,end)
 })

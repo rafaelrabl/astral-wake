@@ -15,7 +15,7 @@ export function makeDoors(scene,audio){
     active=gates.map(g=>{
       const portal=createPortal(g.hue)
       scene.add(portal.root)
-      portal.root.position.set(g.x,0,g.z)
+      portal.root.position.set(g.x,g.base,g.z)
       portal.root.rotation.y=g.yaw
       const label=document.createElement('div')
       label.className='destination'
@@ -33,15 +33,17 @@ export function makeDoors(scene,audio){
     let near
     const placed=[]
     for(const {portal,label,g} of active){
-      const d=hypot(g.x-run.p.x,g.z-run.p.z)
+      const d=hypot(g.x-run.p.x,g.base-run.p.y,g.z-run.p.z)
       label.hidden=true
       portal.root.visible=awake&&d<68
       if(!portal.root.visible)continue
       const k=max(0,1-d/6)
       portal.update(run.time,k)
       if(d<3.8)near=g
-      if(d>34)continue
-      pos.set(g.x,5.68,g.z).project(camera)
+      // Repeated station exits only need a label on approach. Keep the
+      // longer sightline for the main route, including the final ride home.
+      if(d>(run.realm&&g.id===0&&g!==run.exit?12:34))continue
+      pos.set(g.x,g.base+5.68,g.z).project(camera)
       if(pos.z>1||pos.z<0||Math.abs(pos.x)>1.08||pos.y<-.78)continue
       const w=innerWidth<640?72:102
       const x=max(w,min(innerWidth-w,(pos.x+1)*innerWidth/2))

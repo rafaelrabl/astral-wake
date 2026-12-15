@@ -1,3 +1,4 @@
+import {relics,spent,capacity as apCapacity,nearChest} from './relics.js'
 import {Vector3} from 'three'
 import {blades,upgrades,talents} from './run.js'
 import {cast as heroes,roman} from './line.js'
@@ -145,6 +146,14 @@ function updateBlade(p,unlocked){
 }
 export function drawHUD(run,camera,input){
   const p=run.p,explore=run.phase==='explore'
+  const action=$('#interact')
+  const reaction=run.counter>0&&run.nearest(16)
+  action.hidden=!reaction&&!nearChest(run,journal.bag)
+  if(!action.hidden){
+    set(action.querySelector('span'),reaction?'Reprise':'Open chest')
+    set(action.querySelector('kbd'),input.pad?'LT':input.touch?'Tap':'E')
+    action.classList.toggle('counter',!!reaction)
+  }
   const alive=run.live
   set(area,atStation(run)?'Starfall Station':run.area)
   const trial=$('#trial')
@@ -221,6 +230,8 @@ function pauseScreen(run,input,sound){
   const rows=input.pad?[['LS','Move'],['RS','Look'],['X','Hold to chain'],['Y','Starfall'],['A','Jump'],['B','Dodge'],['LB','Lock on'],['RB','Switch blade'],['RT','Burst'],['Select','Route map'],['D-pad','Navigate'],['Start','Pause']]:touch
     ?[['Left','Drag to move'],['Right','Drag to look'],['Attack','Hold to chain'],['Jump',triple?'Tap three times':'Tap twice'],['Starfall',run.cost+' MP'],['Blade','Tap to switch'],['Burst','Use at 100%'],['Ticket','Route map']]
     :[['WASD','Move'],['Mouse','Look around'],['Click','Enable look'],['C','Toggle cursor'],['J / LMB','Hold to chain'],['K / RMB','Starfall · '+run.cost+' MP'],['Shift','Dodge'],['Space',triple?'Triple jump':'Double jump'],['Q','Lock on / off'],['R','Switch blade'],['V','Burst'],['T','Route map']]
+  rows.push([input.pad?'LT':touch?'Tap':'E','Open / Reprise'])
+  if(!input.pad&&!touch)rows.push(['I','Equipment'])
   const powers=[...upgrades,...talents].filter(u=>run.gifts.has(u.id))
   const perks=powers.length
     ?powers.map(u=>`<span title="${u.desc}">${u.name}</span>`).join('')
@@ -231,7 +242,7 @@ function pauseScreen(run,input,sound){
     const key=title.toLowerCase(),v=Math.round(sound.mix[key]*100)
     return '<label>'+title+'<input type="range" min="0" max="100" data-mix="'+key+'" value="'+v+'"><output>'+v+'%</output></label>'
   }).join('')
-  const advice=run.realm?(run.hazardTip||'Land hits to charge your burst. Use it to clear incoming shots.'):district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
+  const advice=run.inStreet||run.phase==='battle'?'Perfect dodge, then '+(input.pad?'press LT':touch?'tap Reprise':'press E')+' to counter with Reprise.':run.realm?(run.hazardTip||'Land hits to charge your burst. Use it to clear incoming shots.'):district?'Double jump onto gold-edged canopies to reach the rooftops.':'Strike to restore MP. Dodge just before a hit to slow time.'
   const song=sound.song.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
   return `<div class="pause-head">
     ${$('.crest').outerHTML}
@@ -256,7 +267,7 @@ function pauseScreen(run,input,sound){
   </div>
   <div class="mix">${levels}</div>
   <div class="now-playing">♫ &nbsp;${song} &nbsp;·&nbsp; <a href="https://www.scottbuckley.com.au/library/" target="_blank" rel="noopener">Scott Buckley</a> &nbsp;·&nbsp; <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> &nbsp;·&nbsp; Game edit</div>
-  <div class="pause-foot"><p>${advice}</p><button data-op="journey">${run.realm?'Map & party':'Party'}</button>${route}${run.realm?'':'<button data-op="explore">New run</button>'}</div>`
+  <div class="pause-foot"><p>${advice}</p><button data-op="gear">Equipment</button><button data-op="journey">${run.realm?'Map & party':'Party'}</button>${route}${run.realm?'':'<button data-op="explore">New run</button>'}</div>`
 }
 export function closeMenu(){overlay.hidden=true;menu.innerHTML=''}
 export function showMenu(type,run,click,sound,input){
@@ -270,6 +281,8 @@ export function showMenu(type,run,click,sound,input){
   if(rail){
     menu.innerHTML=rail
     if($('#atlas'))chart($('#atlas'),run,run.p.yaw)
+  }else if(type==='gear'){
+    menu.innerHTML=equipment(run)
   }else if(type==='pause'){
     menu.innerHTML=pauseScreen(run,input,sound)
     for(const slider of menu.querySelectorAll('[data-mix]')){
@@ -299,4 +312,28 @@ export function showMenu(type,run,click,sound,input){
     b.onclick=()=>click(b.dataset.op)
     b.onpointerenter=()=>sound.play('select')
   }
+}
+
+function equipment(run){
+  const bag=journal.bag
+  const here=run.chests.filter(c=>bag.opened.includes(c.id)).length
+  const ap=apCapacity(bag),used=spent(bag)
+  const section=type=>relics.filter(r=>r.type===type&&bag.opened.includes(r.id)).map(r=>{
+    const active=run.gear.has(r.id)
+    const blocked=!active&&r.cost>ap-used
+    return `<button data-op="item-${r.id}" class="relic" aria-pressed="${active}" ${blocked?'disabled':''}>
+      <i aria-hidden="true"></i><b>${r.name}</b>
+      <small>${active?(r.cost?'On · ':'Equipped'):blocked?'Need  ':''}${r.cost?r.cost+' AP':active?'':'Equip'}</small>
+      <span>${r.desc}</span></button>`
+  }).join('')||'<p class="empty">Open chests to discover '+type.toLowerCase()+'s.</p>'
+  const hint=run.realm
+    ?(run.realm>2?'Check the springs, ':'Check the platform, ')+'the floating stairs and the ledge off the high bridge.'
+    :'Look for gold on the main street and the west rooftops.'
+  const pips=Array.from({length:ap},(_,i)=>'<i class="'+(i<used?'used':'')+'"></i>').join('')
+  return `<div class="gear-head"><div class="eyebrow">${run.map?.name||'Eclipse City'} &nbsp; / &nbsp; ${here} of ${run.chests.length} chests</div>
+    <button data-op="back" class="primary">Back</button>
+    <h2 id="menu-title">Equipment</h2></div>
+    <div class="loadout"><section><h3>Charms <small>Choose one</small></h3>${section('Charm')}</section>
+    <section><h3>Skills <small class="points">${pips} ${used} / ${ap} AP</small></h3>${section('Skill')}</section></div>
+    <div class="gear-end"><span>${bag.opened.length} / ${relics.length} chests</span> ${here<run.chests.length?hint:'All chests found here.'} Toggle skills to free up AP.</div>`
 }

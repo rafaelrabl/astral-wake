@@ -46,12 +46,12 @@ try{
     await audio.ready
     await audio.unlock()
     const events={
-      0:'arrival',5:'step',9:'step',14:'spawn',16:'step',20:'step',25:'swing1',28:'hit',32:'swing2',34:'heavy',37:'kill',47:'approach',56:'portal',
+      0:'arrival',5:'step',9:'step',14:()=>{audio.play('spawn');return audio.setBattle(true)},16:'step',20:'step',25:'swing1',28:'hit',32:'swing2',34:'heavy',37:'kill',40:()=>audio.setBattle(false),47:'approach',56:'portal',
       63:()=>audio.setRealm(1),92:'jump',105:'land',
       128:()=>{audio.play('spawn');return audio.setBattle(true)},
       151:'swing1',154:'hit',157:'swing2',160:'hit',163:'swing3',166:'hit',169:'swing4',173:'heavy',
       181:'dodge',189:'cast',197:'kill',215:'perfect',226:'burst',240:'shield',
-      252:()=>audio.setBattle(true,true),287:'danger',306:'quake',341:'victory',
+      252:()=>audio.setBattle(true,true),287:()=>{audio.play('spawn');return audio.eclipse()},306:'quake',341:'victory',
       342:()=>audio.setBattle(false,false,true),379:()=>audio.setMuted(true),395:()=>audio.setMuted(false)
     }
     const step=i=>render.suspend(.06*i).then(async()=>{
@@ -88,6 +88,55 @@ try{
   await writeFile(file,Buffer.from(result.data,'base64'))
   console.log(file,result.stats)
   assert.equal(loaded.size,6)
+  // Measure each musical transition with the effects muted. Bring every
+  // effect back at full volume for a deliberate pile-up during the finale.
+  const stages=await page.evaluate(async()=>{
+    const rate=32000,seconds=15
+    const render=new OfflineAudioContext(2,rate*seconds*6,rate)
+    window.AudioContext=function(){return render}
+    const audio=window.sound.createAudio()
+    await audio.ready
+    audio.level('music',1)
+    audio.level('effects',0)
+    await audio.unlock()
+    const at=(s,fn)=>render.suspend(s).then(async()=>{await fn();render.resume()})
+    for(let i=0;i<6;i++){
+      const start=i*seconds
+      at(start,()=>{audio.level('effects',0);return audio.setRealm(i)})
+      at(start+3,()=>audio.setBattle(true))
+      at(start+6,()=>audio.setBattle(true,true))
+      at(start+9,()=>audio.eclipse())
+      at(start+12,()=>{
+        audio.level('effects',1)
+        for(const sound of ['burst','quake','heavy','hurt','kill','shield','swing4','cast'])audio.play(sound)
+      })
+    }
+    const pcm=await render.startRendering()
+    const meter=(a,b)=>{
+      let sum=0,peak=0,n=0
+      for(let i=0;i<2;i++){
+        const samples=pcm.getChannelData(i)
+        for(let j=Math.round(a*rate);j<Math.round(b*rate);j++){
+          sum+=samples[j]**2;peak=Math.max(peak,Math.abs(samples[j]));n++
+        }
+      }
+      return {db:Math.round(100*Math.log10(sum/n))/10,peak}
+    }
+    return Array.from({length:6},(_,realm)=>{
+      const t=realm*seconds
+      const db=a=>meter(t+a+1.35,t+a+2.95).db
+      return {realm,field:db(0),battle:db(3),boss:db(6),eclipse:db(9),
+        dip:meter(t+9.16,t+9.39).db,peak:meter(t,t+seconds).peak}
+    })
+  })
+  console.table(stages)
+  for(const s of stages){
+    assert(s.battle>s.field,'Expected combat swell in '+s.realm)
+    assert(s.boss>s.battle&&s.eclipse>s.boss,'Expected guardian escalation in '+s.realm)
+    assert(s.eclipse>s.dip+4,'Expected a break before the eclipse accent in '+s.realm)
+    assert(s.peak>0&&s.peak<.95,'Output should retain headroom in '+s.realm)
+  }
+  assert.equal(loaded.size,expected.size)
   assert.deepEqual(errors,[])
   assert(result.stats.every((st,i)=>st.peak<1&&(i===5?st.dB<-70:st.dB>-55)))
 }finally{await browser.close()}

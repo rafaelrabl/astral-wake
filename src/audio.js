@@ -23,7 +23,7 @@ async function decode(decoder,name){
 
 export function createAudio(){
   let ctx,master,music,impact,effects,score,ambience,timer,loadingBank
-  let muted=false,realm=0,battle=false,boss=false,victory=false,disposed=false
+  let muted=false,realm=0,battle=false,boss=false,victory=false,eclipsed=false,disposed=false
   const last=new Map(),buffers=new Map()
   const mix={music:.86,effects:.88}
   try{
@@ -66,7 +66,8 @@ export function createAudio(){
     return node
   }
   function soundtrack(){
-    return score?.change(musicFor(realm,battle,boss,victory))
+    const stage=victory?'victory':eclipsed?'eclipse':boss?'boss':battle?'fight':'field'
+    return score?.change(musicFor(realm,battle,boss,victory),stage,realm)
   }
   function installBank(data){
     if(disposed||ambience)return
@@ -88,7 +89,15 @@ export function createAudio(){
       limit.ratio.value=8
       limit.attack.value=.002
       limit.release.value=.14
-      limit.connect(ctx.destination)
+      // The compressor keeps the mix musical. Catch brief coincident
+      // transients from large groups only above 80% of full scale.
+      const ceiling=ctx.createWaveShaper()
+      ceiling.curve=Float32Array.from({length:2049},(_,i)=>{
+        const x=i/1024-1
+        if(Math.abs(x)<=.8)return x
+        return Math.sign(x)*(.8+.17*Math.tanh((Math.abs(x)-.8)/.17))
+      })
+      limit.connect(ceiling).connect(ctx.destination)
       master=bus(limit,muted?0:.93)
       music=bus(master,mix.music)
       impact=bus(music,1)
@@ -105,7 +114,8 @@ export function createAudio(){
     const now=ctx.currentTime
     if(now-(last.get(name)??-9)<(cooldowns[name]??.041))return
     last.set(name,now)
-    const duck=accents[name]
+    // Keep repeated hits from holding the score down throughout a phase.
+    const duck=(accents[name]??0)*(boss?.55:1)
     if(duck){
       const gain=impact.gain
       gain.cancelScheduledValues(now)
@@ -122,12 +132,18 @@ export function createAudio(){
     get song(){return score?.title||musicFor(realm,battle,boss,victory)},
     setRealm(id){
       realm=id
-      battle=boss=victory=false
+      battle=boss=victory=eclipsed=false
       ambience?.setRealm(realm)
       return soundtrack()
     },
     setBattle(active,guardian=false,won=false){
+      if(!guardian||!boss)eclipsed=false
       battle=active;boss=guardian;victory=won
+      return soundtrack()
+    },
+    eclipse(){
+      if(!boss||eclipsed)return
+      eclipsed=true
       return soundtrack()
     },
     setMuted(value){

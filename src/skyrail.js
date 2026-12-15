@@ -1,25 +1,26 @@
 import * as T from 'three'
 
 const {sin,cos,PI,hypot,max,min}=Math
-const trails=[null,[3,21,-1],[2,32,1],[3,45,-1],[2,28,1],[5,46,-1]]
+const trails=[null,[17,1],[19,-1],[21,1],[15,1],[28,-1]]
 export function shortcut(id,courts){
-  const [index,height,s]=trails[id]
-  const end=courts[index],station=courts[1]
-  const start={x:station.x+Math.sign(end.x-station.x)*12,z:station.z-12}
+  const [height,s]=trails[id]
+  const end=courts[2],station=courts[1]
+  const start={x:station.x+Math.sign(end.x-station.x)*12,y:station.y,z:station.z-12}
   const dx=end.x-start.x,dz=end.z-start.z,len=hypot(dx,dz)
   const right={x:-dz/len,z:dx/len}
   function point(t,lane=0){
     const curve=sin(t*PI)
-    const lateral=lane+s*curve*10
+    // Swing out from the incline to expose the drop and the next landing.
+    const lateral=lane+s*curve*17
     return {x:start.x+dx*t+right.x*lateral,z:start.z+dz*t+right.z*lateral,
-      y:height*4*t*(1-t)}
+      y:start.y+(end.y-start.y)*t+height*4*t*(1-t)}
   }
   const rings=[0,-2.8,2.8,0].map((lane,i)=>{
     const t=.23+i*.18
     return {...point(t,s*lane),t,lane:s*lane}
   })
   return {start,end,point,rings,clearance:Array.from({length:37},(_,i)=>point(i/36)),
-    seconds:len/33,heading:Math.atan2(-dx,-dz)}
+    seconds:max(4.2,len/25),heading:Math.atan2(-dx,-dz)}
 }
 export function ready(run){
   const {start,end}=run.map.rail
@@ -76,7 +77,8 @@ export function makeRail(root,map){
     mesh.position.copy(p)
     return mesh
   }
-  const pad=vec({...rail.start,y:.07})
+  const pad=vec(rail.start)
+  pad.y+=.07
   for(const radius of [1.32,2.03,2.22])add(new T.RingGeometry(radius-.09,radius,48),radius===2.03?glint:light,pad).rotation.x=-PI/2
   for(const lane of [-1,0,1]){
     const path=new T.CatmullRomCurve3(rail.clearance.slice(0,-2).map((_,i)=>vec(rail.point(i/36,lane*.43))))
@@ -108,7 +110,7 @@ export function makeRail(root,map){
       dots.setMatrixAt(i,m.makeTranslation(q.x,q.y+.27+.42*cos(i*12),q.z))
     }
     dots.instanceMatrix.needsUpdate=true
-    arrows.forEach((a,i)=>{a.position.y=.6+i*.6+.22*sin(4*run.time)})
+    arrows.forEach((a,i)=>{a.position.y=pad.y+.6+i*.6+.22*sin(4*run.time)})
     halos.forEach((h,i)=>h.visible=i>=(run.ride?.next||0))
   }
 }

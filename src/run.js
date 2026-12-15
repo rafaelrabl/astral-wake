@@ -63,6 +63,7 @@ function go(o,yaw,d){o.x-=sin(yaw)*d;o.z-=cos(yaw)*d}
 
 export class Run {
   constructor(colliders=[],emit=()=>{},start=entrance){
+    this.gear=new Set();this.counter=0
     this.realm=0;this.hero='riven';this.charge=0;this.revived=false
     this.colliders=colliders
     this.emit=emit
@@ -120,7 +121,7 @@ export class Run {
     this.unlocked.add(id)
     this.equip(id)
   }
-  get cost(){return this.gifts.has('flux')?10:20}
+  get cost(){return (this.gifts.has('flux')?10:20)-(this.gear.has('ink')?4:0)}
   get live(){return this.foes.filter(e=>e.hp>0)}
   get paused(){return ['choice','victory','defeat'].includes(this.phase)}
   nearest(range=Infinity,yaw=this.p.yaw){
@@ -137,7 +138,7 @@ export class Run {
   spawn(kind,x,z){
     const boss=kind==='warden',imp=kind==='imp'
     const hp=boss?780:imp?76:86
-    const e={id:this.id++,kind,x,z,y:this.patrol?.y||0,hp,max:hp,boss,imp,yaw:0,speed:0,hit:0,
+    const e={id:this.id++,kind,x,z,y:this.encounter?.y??this.patrol?.y??0,hp,max:hp,boss,imp,yaw:0,speed:0,hit:0,
       vx:0,vz:0,cd:.22+this.id%4*.21,turn:this.id%2?1:-1,step:0,r:boss?1.02:imp?.5:.58}
     if(this.realm)tuneEnemy(e,this.realm)
     if(!this.inStreet)constrain(e,14.7,this.encounter)
@@ -259,6 +260,7 @@ export class Run {
   damage(e,amount,force,magic=false){
     if(!e.hp || e.mode==='spawn'&&e.progress<.31)return
     if(e.boss && e.shield>0)return
+    if(this.gear.has('dawnstar')&&this.p.hp===this.p.max)amount*=1.2
     if(e.realm){
       if(this.gifts.has('dawn')&&e.hp>e.max*.8)amount*=1.5
       if(this.gifts.has('dusk')&&this.p.hp<this.p.max*.4)amount*=1.4
@@ -291,6 +293,7 @@ export class Run {
       if(this.gifts.has('harvest')){
         this.p.hp=min(this.p.max,this.p.hp+12);this.p.mp=min(60,this.p.mp+10)
       }
+      if(this.gear.has('dew'))this.p.hp=min(this.p.max,this.p.hp+4)
       this.kills++;this.emit('kill',e)
       if(this.lock===e)this.lock=this.nearest()
     }else if(!e.boss && !e.armored && e.mode!=='strike' && (e.mode!=='windup'||force>6)){
@@ -304,6 +307,8 @@ export class Run {
         p.perfect=true;p.mp=min(60,p.mp+15)
         if(this.gifts.has('spark')){this.charge=min(100,this.charge+50);p.hp=min(p.max,p.hp+10)}
         if(this.gifts.has('hush'))this.orbs.length=0
+        this.counter=1.05
+        if(this.gear.has('echoing'))p.dashCd=0
         this.emit('perfect')
       }
       return
@@ -318,6 +323,10 @@ export class Run {
     p.vx-=sin(angle)*10
     p.vz-=cos(angle)*10
     this.emit('hurt',amount)
+    if(p.hp&&this.gear.has('briar')){
+      const foe=this.nearest(4)
+      if(foe)this.damage(foe,25,4,true)
+    }
     if(!p.hp&&!this.revived&&this.gifts.has('well')){
       p.hp=40;p.inv=1.5;this.revived=true;this.emit('revive')
     }
@@ -337,12 +346,16 @@ export class Run {
     this.emit('swing',p.attack)
   }
   meteor(target,echo=false){
+    if(this.realm&&target.y==null){
+      const floor=this.floorAt(target.x,target.z)
+      target={...target,y:floor<0?this.lastGround.y:floor}
+    }
     this.emit('beam',target)
     const boost=this.gifts.has('storm')
     for(const e of this.live)if(distance(e,target)<(boost?6.6:4.7)&&visible(target,e)){
       this.damage(e,(boost?88:44)*(echo?.5:1)*(this.hero==='lyra'?1.45:1),8,true)
     }
-    if(!echo&&this.gifts.has('echo'))this.comet={x:target.x,z:target.z,t:.4}
+    if(!echo&&this.gifts.has('echo'))this.comet={x:target.x,y:target.y,z:target.z,t:.4}
   }
   burst(){
     if(this.charge<100){this.emit('charging');return}
@@ -362,6 +375,25 @@ export class Run {
   }
   fight(dt,input,yaw){
     const p=this.p
+    this.counter=max(0,this.counter-dt)
+    if(this.counter&&input.press.has('interact')){
+      const target=this.nearest(16)
+      if(target){
+        this.counter=0
+        p.dodge=p.cast=0
+        p.inv=this.gear.has('veilstep')?1:.48
+        p.lastCut=3;p.cutWindow=.1
+        this.cut(false)
+        this.focus=target;p.yaw=bearing(p,target)
+        this.emit('reprise',target)
+        if(this.gear.has('reef'))p.hp=min(p.max,p.hp+12)
+        // The slash travels to the attacker, so it works against ranged fire
+        // without ever moving the player through a wall or off a ledge.
+        this.struck.add(target)
+        this.damage(target,88,11)
+        return
+      }
+    }
     if(input.press.has('burst'))this.burst()
     if(this.comet&&(this.comet.t-=dt)<=0){this.meteor(this.comet,true);this.comet=null}
     if(this.lock&&!visible(p,this.lock))this.lock=null
@@ -375,7 +407,7 @@ export class Run {
     if(input.press.has('dash')&&p.dashCd<=0){
       p.attack=p.cast=0
       p.dodge=.001;p.perfect=false;p.inv=.42
-      p.dashCd=this.gifts.has('blink')?.38:.76
+      p.dashCd=(this.gifts.has('blink')?.38:.76)*(this.gear.has('rush')?.75:1)
       p.yaw=input.mag>.1?input.direction:yaw
       if(p.airborne)p.vy=max(p.vy,1.3)
       this.emit('dodge',p)
@@ -427,6 +459,7 @@ export class Run {
       if(p.progress>=.32&&p.progress<.68){
         if(n===4&&!this.finisher){
           this.finisher=true
+          if(this.gear.has('pulse')&&this.nearest(4))this.charge=min(100,this.charge+8)
           if(p.blade==='ember'||this.gifts.has('nova'))this.emit('finisher',this.gifts.has('nova')?7.7:3.85)
         }
         for(const e of this.live){
@@ -439,6 +472,8 @@ export class Run {
           this.struck.add(e)
           let dmg=[0,19,21,24,39][n]*(this.gifts.has('edge')?1.35:1)
           if(p.airborne)dmg*=1.18*(p.blade==='veil'?1.5:1)*(this.gifts.has('wings')?1.4:1)
+          if(n===4&&this.gear.has('sundial'))dmg*=1.25
+          if(p.airborne&&this.gear.has('petal'))p.mp=min(60,p.mp+5)
           if(nova)dmg*=1.5
           if(n===4&&p.blade==='ember')dmg+=30
           this.damage(e,dmg,n===4?11:3.2)
@@ -468,6 +503,7 @@ export class Run {
     }
     if(p.airborne && p.attack && p.vy<0)p.vy=max(-2.2,p.vy)
     p.vy-=24*dt
+    if(p.airborne&&input.glide&&this.gear.has('feather'))p.vy=max(-2.45,p.vy)
     const old=p.y
     p.y+=dt*p.vy
     if(this.realm){
@@ -572,14 +608,14 @@ export class Run {
         e.contact=true
         if(e.quake){
           e.quake=false
-          this.pulses.push({x:e.x,z:e.z,r:0,hit:false})
+          this.pulses.push({x:e.x,y:e.y,z:e.z,r:0,hit:false})
           this.emit('quake',e)
         }else if(e.ranged&&!e.boss){
           const angle=atan2(e.x-e.tx,e.z-e.tz)
           this.orbs.push({x:e.x,z:e.z,y:e.y+1.32,angle,t:2.5,id:this.id++})
         }else{
           this.emit('slam',e)
-          if(visible(p,e)&&hypot(p.x-e.tx,p.z-e.tz)<e.rad+.12&&p.y<(e.blast?4:e.boss?1.8:1.15))
+          if(visible(p,e)&&hypot(p.x-e.tx,p.z-e.tz)<e.rad+.12&&p.y-e.y<(e.blast?4:e.boss?1.8:1.15))
             this.hurt(e.boss?22:11,e.yaw)
         }
       }
@@ -616,7 +652,7 @@ export class Run {
       wave.r+=13*dt
       if(!wave.hit&&abs(distance(p,wave)-wave.r)<.58){
         wave.hit=true
-        if(p.y<.85)this.hurt(18,bearing(wave,p))
+        if(p.y-wave.y<.85)this.hurt(18,bearing(wave,p))
       }
     }
     this.pulses=this.pulses.filter(w=>w.r<30)

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {makeRail} from './skyrail.js'
+import {heightAt,railingBays} from './line.js'
 
 const {PI, sin, cos, abs, min, max, floor, hypot, sqrt} = Math
 const tau=2*PI
@@ -17,7 +18,7 @@ const tint=(h,power)=>rgb(h).clone().multiplyScalar(power)
 const realms=[
   null,
   {fog:0x15516a,density:.013,sky:0x177999,base:0x152941,wall:0x236178,pale:0x81bcbc,bright:0x63ffe4,alt:0xffba57},
-  {fog:0x71488f,density:.015,sky:0xca5fb5,base:0x372954,wall:0x884582,pale:0xffc7ea,bright:0xff86d5,alt:0x90fdee},
+  {fog:0x69528b,density:.0094,sky:0x986cd1,base:0x241d42,wall:0x693467,pale:0xffc7ea,bright:0xff86d5,alt:0x90fdee},
   {fog:0x7d4837,density:.013,sky:0xcd6933,base:0x302235,wall:0x954d2c,pale:0xffcb74,bright:0xffbd4b,alt:0x76edeb},
   {fog:0x788dbd,density:.016,sky:0x91acdd,base:0x495680,wall:0x9ca9ce,pale:0xfaf5ef,bright:0x9ce8ff,alt:0xffcd79},
   {fog:0x49122b,density:.014,sky:0x9f1732,base:0x211323,wall:0x46213d,pale:0xad7894,bright:0xff3049,alt:0xff8a4c}
@@ -30,6 +31,16 @@ function frame(x,y,z,angle=0,scale=1) {
 }
 function offset(p,x,y,z,k=1) {
   return (u,h,w)=>p(x+u*k,y+h*k,z+w*k)
+}
+// A vertical shear preserves truly upright columns, doors and lamps while
+// the four corners of each piece sit exactly on the same ramp as the hero.
+function onDeck(t,p) {
+  if(!t.grade)return p
+  return (u,h,w)=>{
+    const q=p(u,h,w)
+    q.y+=heightAt(t,q.x,q.z)-t.y
+    return q
+  }
 }
 function rng(seed) {
   return (lo=0,hi=1)=>{
@@ -235,8 +246,10 @@ function deckMaterial(onyx,seal,palette,id,time) {
     vertexShader:`
       varying vec2 local,world;
       varying vec3 data;
+      varying vec3 pos;
       varying float dist;
       void main(){
+        pos=position;
         data=color;local=uv-.5;world=position.xz;
         vec4 mv=modelViewMatrix*vec4(position,1.);
         dist=-mv.z;gl_Position=projectionMatrix*mv;
@@ -248,6 +261,7 @@ function deckMaterial(onyx,seal,palette,id,time) {
       uniform float density;
       varying vec2 local,world;
       varying vec3 data;
+      varying vec3 pos;
       varying float dist;
       float line(float d,float w) { return 1.-smoothstep(w,w+max(.007,fwidth(d)),abs(d)); }
       void main(){
@@ -323,12 +337,42 @@ function deckMaterial(onyx,seal,palette,id,time) {
           col+=shine*.33*line(b.x-.64,.027)*step(.3,fract(d*.36));
           float lane=abs(fract(d*.22)-.5);
           col+=gold*.32*line(lane-.22,.012)*step(b.x,.64);
+        }else if(data.z>2.5){
+          float r=length(local);
+          float a=atan(local.y,local.x+.0001);
+          float rose=r-.246-.056*cos(8.*a);
+          col+=gold*(line(edge-.24,.059)+.52*line(edge-.49,.027));
+          col+=gold*.72*(line(r-.37,.005)+line(rose,.005));
+          col+=shine*.25*(1.-smoothstep(-.05,.05,rose));
         }else{
           col+=shine*.52*line(edge-.61,.031);
           float a=abs(local.x)+abs(local.y);
           col+=gold*.56*line(a-.29,.007);
         }
         col+=shine*.28*line(edge-.084,.042);
+        #if REALM==1 || REALM==2
+          // The polished surface reflects a stylised sky and the lights
+          // above the rails. Derivatives recover each span's own slope.
+          vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+          vec3 view=normalize(pos-cameraPosition);
+          vec3 ray=reflect(view,n);
+          float graze=pow(1.-clamp(abs(dot(n,view)),0.,1.),2.);
+          vec2 uv=ray.xz/(abs(dot(ray,n))+.13)+world*.108;
+          uv+=vec2(rock.g,ripple)*.078;
+          float shimmer=texture2D(uRock,uv*.55).r;
+          float plume=pow(.5+.5*cos(uv.x*6.+1.2*sin(uv.y*3.)),5.);
+          #if REALM==2
+            vec3 sheen=mix(vec3(.09,.16,.49),vec3(.94,.28,.59),smoothstep(.19,.62,shimmer));
+            sheen+=vec3(.36,1.,.98)*plume*.42;
+            col+=sheen*(.05+.28*graze)*(.41+shimmer);
+            // Fractured blue glass seams and points of starlight.
+            vec2 pane=fract(mat2(.41,.19,-.41,.19)*world)-.5;
+            col+=vec3(.18,.67,.91)*(.035+.09*graze)*line(abs(pane.y)+abs(pane.x)-.5,.003);
+            col+=vec3(1.,.64,.85)*pow(max(0.,shimmer),6.)*.92;
+          #else
+            col+=mix(shine,gold,plume)*(.016+.16*graze)*shimmer;
+          #endif
+        #endif
         col=mix(col,haze,1.-exp(-density*density*dist*dist));
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
@@ -368,6 +412,14 @@ function atmosphere(parent,id,p,rock,time,random) {
           float arc=.32+.14*sin(n.x*4.+t)+.32*bands;
           col+=fire*exp(-abs(n.y-arc)*17.)*(.32+.49*clouds);
           col+=sky*exp(-abs(n.y-arc+.074)*25.)*.52;
+        #endif
+        #if REALM==2
+          float sunset=exp(-abs(n.y-.13-bands*.08)*6.);
+          float silk=sin(n.x*8.+n.z*4.+t+clouds*.32);
+          float ribbon=exp(-abs(n.y-.37-.21*silk)*19.);
+          col=mix(col*.66,vec3(1.,.32,.19),sunset*.55);
+          col+=spark*ribbon*(.08+bands*.34);
+          alpha=.29+.42*low;
         #endif
         #if REALM==3
           vec2 offset=n.xy-vec2(0.,.162);
@@ -454,7 +506,7 @@ function atmosphere(parent,id,p,rock,time,random) {
           p.x+=sin(t*.72+p.y*.73);
         #endif
         p.xz=mod(p.xz-cameraPosition.xz,52.)-26.+cameraPosition.xz;
-        p.y=mod(p.y,19.)-.65;
+        p.y=mod(p.y-cameraPosition.y,19.)+cameraPosition.y-6.;
         vec4 mv=viewMatrix*vec4(p,1.);
         float d=distance(cameraPosition,p);
         age=smoothstep(.71,3.,d)*(1.-smoothstep(15.,26.,d))*(.48+.52*position.y);
@@ -475,8 +527,9 @@ function atmosphere(parent,id,p,rock,time,random) {
         #if REALM==2
           float a=clock*2.+seed*22.;
           p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;
-          p.y*=1.83;
-          col=vec3(1.,.51,.79);
+          p.y=p.y*(1.45+1.6*abs(cos(a*1.7)))+.17*sin(p.x*6.);
+          col=mix(vec3(1.,.41,.74),vec3(1.,.84,.93),seed);
+          p*=.89;
         #elif REALM==4
           col=vec3(.97,.98,1.);
         #endif
@@ -743,10 +796,10 @@ export function createRealm(root,map,onyx) {
       box(q,.2,5.13,0,1.11,.1,.78,steel)
     }
   }
-  function locomotive(p) {
+  function locomotive(p,travelling=false) {
     // The old engine at Low Water sits beside the first span. Its nose
     // and headlamp face the track that disappears beneath the flood.
-    box(p,-5,-.58,0,20,.62,3.54,base,steel)
+    if(!travelling)box(p,-5,-.58,0,20,.62,3.54,base,steel)
     train(offset(p,-10.08,.05,0),1)
     box(p,0,.81,0,9.52,.46,2.95,base,wall)
     box(p,0,1.22,0,9.43,.152,3.18,brass,gold)
@@ -786,6 +839,34 @@ export function createRealm(root,map,onyx) {
       rod(p(-1.73,2.17,dir*1.28),p(4.1,2.17,dir*1.28),.061,gold)
       lamp(p,4.38,1.3,1.35*dir,.71,alt)
     }
+  }
+  // The lost train passes over the line as the player comes out of
+  // the glass tunnel. Its return is hidden behind the viaduct towers.
+  function nightTrain(center,angle) {
+    const p=frame(center.x,center.y,center.z,angle)
+    girder(p,160,-1.43,1.18,3.23)
+    for(const s of [-1,1]){
+      box(p,0,-.17,s*.77,160,.17,.13,steel,pale)
+      box(p,0,-.31,s*1.6,160,.08,.08,alt,white,light)
+      for(const x of [17,47,74]){
+        const q=offset(p,s*x,0,0)
+        column(q,0,0,8,[[-52,2.4],[-8,1.14,ink,wall],[-1.42,3.2,wall,steel]])
+        for(const a of [-1,1])rod(q(0,-8,0),q(8*a,-1.41,0),.34,brass,.2)
+        lamp(q,0,.2,1.92,1.34,alt)
+      }
+    }
+    moving(center,angle,(g,t)=>{
+      const x=(t*12+82)%206-85
+      g.position.set(center.x+x*cos(angle),center.y,center.z+x*sin(angle))
+    },q=>{
+      locomotive(q,true)
+      train(offset(q,-31.56,.05,0),2)
+      // Fine streaks stream off the wheels and carriage roof.
+      for(let j=0;j<21;j++) {
+        const y=random(.16,4.07),x=random(-37,-28)
+        rod(q(x,y,1.51),q(x-random(4,17),y+.74,1.51),.052,j%3?bright:alt,0,3,light)
+      }
+    })
   }
   function lineSide(p,w,angle,index) {
     const len=w-1
@@ -879,6 +960,113 @@ export function createRealm(root,map,onyx) {
     }
     flare(q(0,5,-.4),4.3*k,bright,.24)
     for(let i=-2;i<=2;i++) fragment(offset(q,i*.55,0,.47),random(.7,1.82),random(.17,.28),i*.25,true)
+  }
+
+  // A single landmark seen from below at Rose Steps, from the branches
+  // on the way down from Wind Chimes and from behind at the Glasshouse.
+  function heartwood(p) {
+    const seed=rng(796)
+    column(p,0,0,13,[[-54,.7],[-28,8,ink,base],[-15,5,base,wall],[-7,2.1,wall,pale]])
+    for(let i=0;i<8;i++){
+      const a=i*tau/8
+      const q=(x,y,z)=>p(x*cos(a)-z*sin(a),y,x*sin(a)+z*cos(a))
+      strut(q,[[0,-10,0,1.3],[6,-19,-2,.94],[8,-28,3,.6],[2,-43,4,.038]],1,wall,stone,7)
+      strut(q,[[0,-9,0,.4],[7,-19,-2,.22],[8.6,-28,3,.14],[2,-43,4,.02]],1,alt,light)
+    }
+    for(const s of [-1,1]){
+      const q=(x,y,z)=>p(x*s,y,z*s)
+      const branch=[[0,-23,0,4],[-3,-15,-1,3],[6,-7,0,2.6],[9,0,2,2],[9,6,0,1.68],[15,11,-2,1.16],[25,14,0,.2]]
+      strut(q,branch,1,0x602655,stone,10)
+      for(const d of [-1,1]){
+        strut(q,branch.map(([x,y,z,r])=>[x,y,z+r*d]),.13,alt,light)
+        const fork=[[9,1,1,1.63],[18,6,6*d,1.1],[27,6,8*d,.72],[32,11,4*d,.13]]
+        strut(q,fork,1,0x642357,stone,8)
+        strut(q,fork.map(([x,y,z,r])=>[x,y,z+r]),.11,gold,light)
+      }
+      for(let j=0;j<20;j++){
+        const x=seed(8,34),y=8+sin(x*.14)*5+seed(0,7),z=seed(-10,10)
+        rod(q(x*.72,9,z*.5),q(x,y,z),.32,wall,.02)
+        blossom(q,x,y,z,seed(4,8),29)
+        const h=seed(6,23)
+        rod(q(x,y,z),q(x,y-h,z),.047,gold)
+        jewel(q,x,y-h-1,z,.41,1.36,j%3?bright:alt)
+        flare(q(x,y-h-1,z),3.12,j%3?bright:alt,.73)
+      }
+    }
+    moving(p(0,0,0),0,(g,t)=>{g.rotation.z=t*.075},q=>{
+      ring(q,0,0,0,8.52,.23,tint(gold,2),tau,84)
+      ring(q,0,0,0,7.97,.086,white,tau,84)
+      for(let j=0;j<12;j++){
+        const a=tau*j/12,r=j%2?7.56:5.82
+        const at=(d,u,z=0)=>q(d*cos(a)-u*sin(a),d*sin(a)+u*cos(a),z)
+        for(const s of [-1,1]){
+          const lip=at(4.66,s*1.08)
+          light.face(at(1,0),lip,at(4.62,0,s*.39),null,0xde1c58,bright)
+          light.face(at(4.62,0,s*.39),lip,at(r,0),null,bright,white)
+          rod(lip,at(r,0),.098,tint(gold,1.84),.03,4,light)
+        }
+        jewel(q,8.46*cos(a),8.46*sin(a),0,.31,.52,alt)
+      }
+    })
+    jewel(p,0,0,0,1.61,3.54,tint(alt,2.3))
+    for(const d of [-1,1])flare(p(0,0,d*1.55),6,alt,.76)
+  }
+
+  // The glasshouse is an open arcade. The descent from the chimes
+  // begins level with the cupola and passes between the two east piers.
+  function glasshouse(p) {
+    const panes=new Batch()
+    const circle=(a,h,r)=>p(r*cos(a),h,r*sin(a))
+    for(let i=0;i<24;i++){
+      const a=i*tau/24,b=a+tau/24
+      const curve=(u,k)=>circle(u,14+16*sin(k),25*cos(k))
+      for(let j=0;j<7;j++){
+        const k=j*.194,l=k+.194
+        const u=curve(a,k),w=curve(b,k),y=curve(b,l),z=curve(a,l)
+        const hue=i%3===1?0x9086ff:alt
+        panes.face(u,w,y,z,tint(hue,.56),j%2?bright:0x69daff)
+        rod(u,z,i%3===0?.19:.076,i%3===0?gold:pale,.08,4,light)
+        if(j%3===0)rod(u,w,.12,j?gold:brass,.12,4)
+        if(j===0||j===6)rod(w,z,.061,pale,.063,4,light)
+      }
+      if(i%6===2||i%6===4){
+        const x=25*cos(a),z=25*sin(a)
+        column(p,x,z,8,[[-26,.12],[-3,1.87,base,wall],[1,1.25,wall,gold],[2,.89,brass,pale],
+          [11,.68,base,wall],[13,1.72,wall,gold],[14,1.87,brass,pale],[17,0,wall,pale]])
+        rod(circle(a,1,23.98),circle(a,13,24.34),.091,alt,.072,5,light)
+      }
+      if(i%6===0){
+        for(const dir of [-1,1]){
+          const arch=(u,h)=>circle(a+dir*u,14-h,25)
+          rod(arch(.51,6.1),arch(.37,2.1),.31,brass,.26)
+          rod(arch(.37,2.1),arch(0,0),.26,brass,.18)
+          rod(arch(.5,7.1),arch(.37,2.1),.072,bright,.08,5,light)
+        }
+        jewel(p,25*cos(a),12,25*sin(a),.84,2.06,bright)
+        flare(circle(a,11,25),4.1,bright,.55)
+      }
+    }
+    column(p,0,0,12,[[29.32,5.47],[30,5.12,brass,gold],[32,3.8,wall,pale],[34,2,brass,gold],[43,0,wall,pale]])
+    jewel(p,0,43,0,.79,2.81,alt)
+    flare(p(0,43,0),6.1,alt,.91)
+    panes.build(zone.group,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.31,side:T.DoubleSide,depthWrite:false}),'Glasshouse')
+  }
+
+  // The market lights trace a catenary, not a row of level gates.
+  function market(p,w) {
+    for(const s of [-1,1]) {
+      const q=offset(p,s*w,0,s*2.7)
+      pedestal(q,12.5,.42)
+      lamp(q,0,12.52,0,1.64)
+    }
+    const point=u=>p(u*w,8.52+3.68*u*u,2.7*u)
+    for(let j=-7;j<7;j++){
+      rod(point(j/7),point((j+1)/7),.059,brass)
+      if(j%2)continue
+      const {x,y,z}=point(j/7),q=frame(x,y,z),hue=j%4?0xff634f:alt
+      column(q,0,0,7,[[-1.45,.19],[-1.24,.39,brass,gold],[-.67,.52,hue,tint(white,1.45)],[-.11,.34,white,hue],[0,.09,brass]],light)
+      flare(q(0,-.8,0),2.57,hue,.94)
+    }
   }
 
   // The Brass Meridian. The wheels have open spokes and independently
@@ -1051,10 +1239,10 @@ export function createRealm(root,map,onyx) {
   }
   function platform(t) {
     const {x,z,w,d,y,kind}=t
-    const p=frame(x,y,z),u=w*.5,h=d*.5
-    const data={r:w,g:d,b:kind==='court'?0:kind==='bridge'?1:2}
+    const p=onDeck(t,frame(x,y,z)),u=w*.5,h=d*.5
+    const data={r:w,g:d,b:kind==='court'?0:kind==='bridge'?1:kind==='perch'?3:2}
     decks.face(p(-u,0,h),p(u,0,h),p(u,0,-h),p(-u,0,-h),data)
-    const bridge=kind==='bridge',step=kind==='step'
+    const bridge=kind==='bridge',step=kind==='step'||kind==='perch'
     const depth=bridge?1.18:step?1.71:3.37
     box(p,0,-depth,0,w,depth-.075,d,base,wall)
     box(p,0,-.214,0,w+.047,.206,d+.047,wall,pale)
@@ -1062,7 +1250,7 @@ export function createRealm(root,map,onyx) {
     box(p,0,-.62,0,w+.09,.118,d+.09,brass,pale)
     if(bridge) {
       const along=w>d,span=max(w,d),width=min(w,d)
-      const q=frame(x,y,z,along?0:PI*.5)
+      const q=onDeck(t,frame(x,y,z,along?0:PI*.5))
       girder(q,span,-2.16,.93,.29)
       for(let j=0;j<span/22;j++){
         const a=(j+.5)/Math.ceil(span/22)-.5
@@ -1071,7 +1259,24 @@ export function createRealm(root,map,onyx) {
     } else {
       box(p,0,-depth-.25,0,w*.96,.3,d*.96,brass,base)
       column(p,0,0,8,[[-depth-min(w,d)*.58,.2],[-depth,min(w,d)*.5,ink,wall]])
-      if(step){
+      if(kind==='perch'){
+        const q=frame(x,y,z,-t.yaw)
+        // Keep the entire front and sides unobstructed for jumping back.
+        for(const s of [-1,1]){
+          const x=s*(u-.32)
+          lamp(q,x,.075,-h+.43,1.53,gold)
+          for(const d of [-1,1]){
+            const pos=q(x,-.61,d*(h-.32))
+            jewel(q,x,-.61,d*(h-.32),.29,.87,gold)
+            flare(pos,2.2,gold,.75)
+          }
+        }
+        for(let i=0;i<4;i++){
+          const side=frame(x,y,z,i*PI*.5)
+          rect(side,0,-.96,h+.02,w,.087,gold,white)
+          for(const s of [-1,1])rod(side(s*u,-1.7,h),side(0,-4.65,.3),.17,brass,.05,5,light)
+        }
+      }else if(step){
         for(const s of [-1,1]) {
           jewel(p,s*u,-.56,h,.082,.362,alt)
           flare(p(s*u,-.3,h),.86,alt,.39)
@@ -1114,7 +1319,7 @@ export function createRealm(root,map,onyx) {
   // Under the flood. A glass pressure tube, with two banks of fish
   // sweeping past the outer ribs and a third shoal cresting the vault.
   function aquarium(p,r,length) {
-    const glass=new Batch(),ribs=8,depth=length/ribs
+    const glass=new Batch(),ribs=5,depth=length/ribs
     const arc=(a,z)=>p(r*cos(a),3+r*sin(a),z)
     for(let i=0;i<20;i++) {
       const t=i*PI/20,u=(i+1)*PI/20
@@ -1204,15 +1409,15 @@ export function createRealm(root,map,onyx) {
       jewel(q,0,-.63*k,0,.41*k,k,alt)
       flare(q(0,-.99*k,0),1.56*k,alt,.63)
     }
-    for(let j=0;j<=5;j++){
-      const z=(.5-j/5)*length
+    for(let j=0;j<=3;j++){
+      const z=(.5-j/3)*length
       for(const s of [-1,1]){
-        const b=(u,h,d)=>p(s*(r+.61-u),h,z+d)
-        const t=[[0,-5,0,1.34],[0,2,0,.89],[-.73,4,.63,.66],[0,6.1,.69,.52],[2,8,0,.44],[r+.68,9.5,0,.14]]
+        const b=(u,h,d)=>p(s*(r+.61-u),h*(1+j*.21),z+d+s*sin(j)*4)
+        const t=[[0,-5,0,1.34],[0,2,0,.89],[-.73,4,.63,.66],[0,6.1,.69,.52],[2,8,0,.44],[4,9.5,0,.14]]
         strut(b,t,.61,0x573050,stone,8)
         strut(b,t.slice(1).map(([x,y,d])=>[x+.24,y,d+.34]),.048,alt,light)
         for(let i=0;i<5;i++){
-          const x=sample(-.59,5.25),y=8+x*.4+sample(-.3,.3),d=sample(-3.7,3.7)
+          const x=sample(-1.78,3.34),y=8+x*.4+sample(-.3,.3),d=sample(-3.7,3.7)
           rod(b(0,6.1,.69),b(x,y,d),.24,wall,.034,5)
           blossom(b,x,y,d,sample(1.7,2.97),25)
         }
@@ -1222,9 +1427,8 @@ export function createRealm(root,map,onyx) {
           jewel(b,x,h-.39,d,.13,.52,m%2?pale:alt)
           flare(b(x,h-.41,d),.83,m%2?bright:alt,.52)
         }
-        orchid(offset(b,-.29,5.93,2.37),.68)
+        orchid(offset(b,.55,6.63,2.37),.81)
       }
-      orchid(offset(p,0,9.43,z),j%2?1.19:1.55)
     }
   }
 
@@ -1284,9 +1488,10 @@ export function createRealm(root,map,onyx) {
       rod(p(0,11.83,z-width/2),p(0,8.91,z-width/2),.04,brass)
       lamp(p,0,8.12,z-width/2,1.82)
     }
-    moving(p(0,0,0),0,(g,t)=>{g.position.y=.35*sin(t*.71)},q=>{
+    const center=p(0,0,0)
+    moving(center,0,(g,t)=>{g.position.y=center.y+.35*sin(t*.71)},q=>{
       for(let i=0;i<21;i++){
-        const z=length*(.5-i/21),x=(r+.44)*(i%2?1:-1),h=4.2+1.12*sin(i*1.17)
+        const z=length*(.5-i/21),x=(r+.44)*(i%2?1:-1),h=4.2+1.12*sin(i*1.17)+p(0,0,z).y-center.y
         const b=(u,y,v)=>q(x+u*cos(i)-v*sin(i),h+y+u*.36*sin(i),z+u*sin(i)+v*cos(i))
         for(const s of [-1,1]){
           for(let j=0;j<3;j++){
@@ -1339,19 +1544,46 @@ export function createRealm(root,map,onyx) {
     })
   }
 
+  function takeoff(q,width){
+    // Two floor chevrons and a trail of fireflies describe the double
+    // jump across the gap. These have no collision or required pickups.
+    const arrows=new Batch()
+    for(const s of [-1,1]){
+      lamp(q,s*(width/2-.14),0,-.21,1.18,gold)
+      for(const z of [.32,1.14]){
+        arrows.face(q(0,.026,z),q(s*1.04,.026,z+.61),q(s*1.04,.026,z+.94),q(0,.026,z+.33),tint(white,1.42),gold)
+      }
+      for(let j=0;j<7;j++){
+        const t=j/6,x=s*(.88+.46*t),y=.26+2.35*t+3.26*t*(1-t),z=-.17-2.85*t
+        jewel(q,x,y,z,.067,.137,gold)
+        flare(q(x,y,z),.56,gold,.48)
+      }
+    }
+    // The marker is flush with the ground, so don't fade it as the chase
+    // camera moves close to it like the surrounding architecture.
+    arrows.build(zone.group,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),'Double jump')
+  }
   function causeway(t) {
     const side=t.w>t.d,w=min(t.w,t.d),d=max(t.w,t.d)
     const angle=side?PI*.5:0
-    const p=frame(t.x,t.y,t.z,angle),n=Math.ceil(d/6.19)
+    const p=onDeck(t,frame(t.x,t.y,t.z,angle)),n=railingBays(d)
     const entrance=t.from?.index===0&&t.to?.index===1
-    if(entrance) [null,aquarium,arbor,escapement,nave,procession][id](p,w*.5+.86,d-12)
+    if(id===1&&entrance){
+      aquarium(offset(p,0,0,d*.21),w*.5+.86,d*.43)
+      nightTrain(p(0,8.52,-d*.24),angle)
+    }else if(entrance)[null,null,arbor,escapement,nave,procession][id](p,w*.5+.86,d-12)
+    if(id===1&&t.to.index===6) nightTrain(p(0,12,0),angle+PI)
     for(const dir of [-1,1]) {
       const a=angle+dir*PI*.5
       for(let j=0;j<n;j++){
         const u=(j+.5)/n-.5
         const base=p(dir*w*.5,0,u*d)
-        const q=frame(base.x,t.y,base.z,a)
+        const q=onDeck(t,frame(base.x,t.y,base.z,a))
         const spans=d/n
+        if(t===map.perch.bridge&&hypot(base.x-map.perch.approach.x,base.z-map.perch.approach.z)<1.5){
+          takeoff(q,spans)
+          continue
+        }
         if(!free(t,q(0,0,-.47),side?spans*.43:.26,side ? .26 : spans*.43))continue
         rim(q,spans)
         if(j%3===0)lamp(q,0,.76,-.38,1.17,id===5?bright:alt)
@@ -1378,7 +1610,9 @@ export function createRealm(root,map,onyx) {
         }
       }
     }
-    if(!entrance&&(id===1||id===4)&&w>6) {
+    if(id===1&&t.to.index===3){
+      for(const s of [-1,0,1])market(offset(p,0,0,s*d*.34),w*.5+.73)
+    }else if(!entrance&&(id===1||id===4)&&w>6) {
       const count=d>66?3:2
       for(let j=0;j<count;j++){
         const u=(d-11)*(j/(count-1)-.5)
@@ -1421,6 +1655,7 @@ export function createRealm(root,map,onyx) {
       }
       const slots=len<35?3:4
       for(let j=0;j<slots;j++) {
+        if(id===2&&((t.index===1&&face===0)||(t.index===4&&face===2))&&(j===1||j===2))continue
         let u=len*((j+.5)/slots-.5)
         if(face===0 && len===30)u+=Math.sign(u)*1.69
         const q=offset(p,u,0,-3.42)
@@ -1464,8 +1699,10 @@ export function createRealm(root,map,onyx) {
     for(let j=0;j<18;j++){
       const a=tau*(j+random(-.27,.27))/18
       const dist=random(38,72), x=t.x+sin(a)*dist,z=t.z-cos(a)*dist
+      if(id===2&&abs(x)<26&&abs(z+149)<30)continue
+      if(id===1&&(abs(z+59)<7||abs(z+332)<7))continue
       if(!free(t,v(x,0,z),8,8))continue
-      const p=frame(x,random(-9,.32),z,a)
+      const p=frame(x,random(-12,.32)+t.y*random(.34,.98),z,a)
       const h=random(14,36)
       if(id===2) {
         fragment(p,h,random(2.2,5.7),random(-3,3),true)
@@ -1489,8 +1726,10 @@ export function createRealm(root,map,onyx) {
     zones.push(zone)
     platform(t)
     if(t.kind==='bridge')causeway(t)
-    else if(t.kind!=='step')plaza(t)
+    else if(t.kind==='court'||t.kind==='isle')plaza(t)
     if(t.kind==='court')skyline(t)
+    if(id===2&&t.index===1)heartwood(frame(0,30,-149))
+    if(id===2&&t.index===4)glasshouse(frame(t.x,t.y,t.z))
     bake(group)
   })
   const animateRail=makeRail(owned,map)

@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Campaign,validSave,wavesFor} from '../src/campaign.js'
-import {maps,ending,homecoming,tileAt} from '../src/line.js'
+import {maps,ending,homecoming,tileAt,heightAt} from '../src/line.js'
 import {restore} from '../src/progress.js'
 import {simulate} from '../scripts/pace.mjs'
 
@@ -29,10 +29,17 @@ test('70 distinct encounter waves and traversable bridges with no hidden gaps',(
     for(let i=1;i<=6;i++)count+=wavesFor(m.id,i).length
     for(const t of m.roads){
       const a=t.from,b=t.to
+      let prev=a.y
       for(let i=0;i<=300;i++){
-        const f=i/300
-        assert.equal(tileAt(m,a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f)?.y,0)
+        const f=i/300,x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f
+        const tile=tileAt(m,x,z)
+        assert(tile===a||tile===t||tile===b)
+        const y=heightAt(tile,x,z)
+        assert(Math.abs(y-prev)<.25)
+        assert((y-prev)*(b.y-a.y)>=0)
+        prev=y
       }
+      assert.equal(prev,b.y)
     }
   }
   assert.equal(count,70)
@@ -43,7 +50,7 @@ for(const m of maps.slice(1)){
     const c=m.courts[index]
     let tickets=0
     const r=new Campaign(m.id,ev=>{if(ev==='ticket')tickets++},{checkpoint:index,cleared:[index]})
-    walk(r,{x:c.x+dx*19,z:c.z-dn*19,y:0})
+    walk(r,{x:c.x+dx*19,z:c.z-dn*19,y:c.y})
     for(const t of m.tiles.filter(t=>t.kind==='step').slice(0,5))walk(r,t,true)
     const t=m.items[2]
     for(let i=0;i<120&&!tickets;i++){
@@ -56,10 +63,12 @@ for(const m of maps.slice(1)){
     assert.equal(r.p.max,120)
     assert.equal(r.charge,100)
     assert.equal(r.p.x,c.x)
+    assert.equal(r.p.y,c.y)
     const save=JSON.parse(JSON.stringify(r.save()))
     assert(validSave(save))
     const loaded=new Campaign(m.id,undefined,save)
     assert(loaded.taken.has(2))
+    assert.equal(loaded.p.y,c.y)
     assert.equal(loaded.p.max,120)
   })
 }
@@ -76,14 +85,18 @@ test('both side springs refill a hero, save progress and only award their bonus 
   }
 })
 test('a fall off a bridge returns the player to stable ground and only one bell is consumed',()=>{
-  const r=new Campaign(1,undefined,{cleared:[1],checkpoint:1})
+  let falls=0
+  const r=new Campaign(1,ev=>{if(ev==='return')falls++},{cleared:[1],checkpoint:1})
   const t=r.map.bells[0]
-  walk(r,{...t,y:0})
+  walk(r,{...t,y:r.floorAt(t.x,t.z)})
   assert.equal(r.chimes.size,1)
-  for(let i=0;i<110;i++)r.step(dt,{...idle,mag:1},0)
-  assert(r.lastGround.y===0)
+  for(let i=0;i<110&&!falls;i++)r.step(dt,{...idle,mag:1},0)
+  assert.equal(falls,1)
+  assert(r.lastGround.y>0)
   for(let i=0;i<140;i++)r.step(dt,idle,0)
-  assert.equal(r.floor,0)
+  assert.equal(r.floor,r.p.y)
+  assert.equal(r.floor,r.lastGround.y)
+  assert.equal(falls,1)
   assert.equal(r.charge,65)
   assert.equal(r.chimes.size,1)
 })

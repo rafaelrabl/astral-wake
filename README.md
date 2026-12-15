@@ -27,9 +27,9 @@ After a guardian falls, walk through the new portal to continue. Gold gates at t
 
 ![The Drowned Line](screenshots/drowned-line.webp)
 
-Allow about half an hour for the five chapters. The direct routes took 23–28 minutes in combat simulations, before reading, upgrade choices or detours.
+The five chapters took 19–23 minutes in direct-route simulations. Allow extra time for the city prologue, reading, equipment, detours and retries.
 
-- Light five stations in each world to open the guardian’s terminus. Follow the gold marker or take your own route. Press **T** to see a map and a clue. **Q** faces the next stop between fights.
+- Light five stations in each world to open the guardian’s terminus. Follow the gold marker along the main track. Look off the sides of bridges for optional jumps. Press **T** to see a map and a clue. **Q** faces the next stop between fights.
 - Fight through 70 waves including the five guardians. Break shields with Starfall or a combo finisher. Look for the warning before a charging enemy lunges. Some stations also have hazards, from rising tides to solar flares.
 - Collect chimes on bridges for health and burst energy. Visit turquoise springs to raise your maximum health and refill your gauges. Look for a hidden double-jump route in each world. **All five lost tickets change the ending.**
 - After the first station, look for a mint launch pad. Jump on its arrows to take a skyrail shortcut. Steer through gold rings to restore health and charge your burst.
@@ -43,7 +43,22 @@ Allow about half an hour for the five chapters. The direct routes took 23–28 m
 
 ![Riding the skyrail over the Drowned Line](screenshots/skyrail.webp)
 
+## Treasure and equipment
+
+![Lyra in the Orchard of Glass](public/last-train.jpg)
+
+Two chests are hidden in the city, with three more in each of the five worlds. Approach a chest between fights and press **E**, pull **LT**, or tap **Open chest**. The first charm and any skills that fit are equipped automatically. Press **I** or choose **Equipment** from the pause screen to change them.
+
+- Equip one charm at a time. Try Coral Loop if you like to counter, or Inkstone to cast more often.
+- Choose from six skills. You start with two ability points. Look for a memory prism on the floating stairs in each world to increase the limit to seven.
+- For Glide, climb the gold awning on the west side of Starfall Arcade. Follow the roofs, open the chest, then hold Jump as you descend.
+- Collection and equipment changes save immediately in your browser and follow you across heroes and runs.
+
 ## New encounters
+
+**Perfect dodge** just before impact, then press **E** or **LT** while Reprise is visible to return a slash to a nearby foe. On touch, tap the prompt.
+
+**Crowned enemies** bind the rest of their wave. Defeat their leader to release the others. In a **beacon** encounter, spend five seconds inside the glowing circle or defeat every attacker. Time in the circle accumulates, so you can leave to dodge.
 
 The Tideweaver closes a net of projectiles around your last position. Run toward the creature through the opening, or interrupt its cast with Starfall or a combo finisher. Tickjack changes direction between jumps. Dodge both and counterattack during its long recovery.
 
@@ -55,7 +70,7 @@ The game saves after stations, tickets and springs. On your next visit, walk thr
 
 ## Soundtrack
 
-The first key press or tap starts the score. The opening track continues through street patrols. Each world crossfades between exploration, combat and guardian themes, with a separate victory cue. The music picks up where you left off when you return to a fight. Pause to see the track title and change music and effects levels independently.
+The first key press or tap starts the score. The opening track continues through street patrols. Each world crossfades between exploration, combat and guardian themes, with a separate victory cue. Exploration and normal combat music resume between encounters. Guardian entrances start on a musical cue, with a second swell when the arena transforms at half health. Pause to see the track title and change music and effects levels independently.
 
 Music by [Scott Buckley](https://www.scottbuckley.com.au/library/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game uses edited loops of *Terminus*, *I Walk With Ghosts*, *Hiraeth*, *Penumbra*, *Into The Wilds*, *Pathfinder*, *Goliath* and *Born Of The Sky*. See the [track links and edit notes](public/THIRD_PARTY_NOTICES.txt) and [sound effect sources](docs/foley.md).
 
@@ -98,6 +113,8 @@ Each of the eleven blue shards adds 5 max HP. Six are in the district, three in 
 | Shift | Dodge in your movement direction |
 | Space | Jump. Press again in the air for a second jump |
 | Q | Toggle target lock or face the next station |
+| E | Open a chest or answer a perfect dodge with Reprise |
+| I | Equip a charm and toggle skills |
 | T | Open the map and party panel |
 | V | Use your hero’s burst |
 | R | Cycle unlocked blades, or choose one in the pause menu |
@@ -107,7 +124,7 @@ Each of the eleven blue shards adds 5 max HP. Six are in the district, three in 
 
 On touchscreens, drag the left half to move and the right half to turn. Tap or hold the command buttons. Tap the blade name to switch. Landscape gives the clearest view.
 
-For a standard gamepad, use the left stick to move and the right to look. **X** attacks, **Y** casts, **A** jumps, **B** dodges, **LB** locks on, **RB** changes blades and **RT** triggers a burst. **Start** pauses and **Select** opens the map and party panel. Navigate menus with the D-pad or left stick, **A** to choose and **B** to go back.
+For a standard gamepad, use the left stick to move and the right to look. **X** attacks, **Y** casts, **A** jumps, **B** dodges, **LB** locks on, **RB** changes blades and **RT** triggers a burst. **LT** opens chests and executes Reprise. **Start** pauses and **Select** opens the map and party panel. Navigate menus with the D-pad or left stick, **A** to choose and **B** to go back.
 
 ## Development
 
@@ -131,7 +148,8 @@ The game uses Three.js, Web Audio and Vite. Run the following in the project dir
 | `node scripts/pace.mjs` | Simulate five chapters with four starting builds |
 | `node scripts/check-line.mjs` | Test boarding, resume, all five settings and combat in Chrome. Add `--live` for production |
 | `node scripts/check-line.mjs --express` | Test a skyrail launch and landing in Chrome |
-| `node scripts/check-audio.mjs` | Render and check a 25-second stereo mix in Chrome |
+| `node scripts/check-audio.mjs` | Check stereo playback and measure the four music stages in each setting |
+| `node scripts/check-gear.mjs` | Open chests and test the keyboard and touch equipment panels, font loading and saved skills. Add `--live` for production |
 | `node scripts/check-install.mjs` | Check offline startup and reconnection after a build. Add `--live` for production |
 
 ### Deployment
@@ -144,6 +162,7 @@ The Chrome check drives gameplay with real inputs and captures screenshots in th
 
 - `src/run.js` contains the simulation, enemy behavior and upgrades.
 - `src/line.js` defines the maps and story. `src/realms.js` draws them. `src/campaign.js` runs the encounters and `src/elite.js` handles special attacks.
+- `src/treasure.js` draws and animates the chests. `src/relics.js` defines their rewards, locations and equipment rules.
 - `src/progress.js` stores the journey. `src/timetable.js` draws the maps and party panel.
 - `src/gates.js` and `src/doors.js` handle portal travel, while `src/skyrail.js` controls the aerial shortcuts and `src/trials.js` handles guardian challenges.
 - `src/audio.js` mixes the score from `src/score.js` and effects from `src/soundscape.js`.
@@ -153,4 +172,4 @@ The Chrome check drives gameplay with real inputs and captures screenshots in th
 - `src/city.js`, `src/world.js`, `src/rain.js` and `src/eclipse.js` build the world and boss arena.
 - `src/input.js`, `src/ui.js` and `src/style.css` provide controls and the HUD.
 
-The 3D models and animation were built for this game. Both editions use Web Audio to play recordings from `public/mix`. See [ART.md](ART.md) for image prompts and [third-party notices](public/THIRD_PARTY_NOTICES.txt) for music, Three.js and font licenses.
+The 3D models and animation were built for this game. Both editions use Web Audio to play recordings from `public/mix`. See [ART.md](ART.md) for image prompts and [third-party notices](public/THIRD_PARTY_NOTICES.txt) for music, Three.js and font credits. The game uses licensed PP Eiko, PP Formula and PP Neue Montreal webfont subsets. These fonts are proprietary.

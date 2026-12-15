@@ -8,17 +8,20 @@ import {musicFor,tracks,createScore} from '../src/score.js'
 function graph(){
   const sources=[]
   const param=()=>({
+    value:0,
     setValueAtTime(v){this.value=v},
     setTargetAtTime(v){this.value=v},
     cancelScheduledValues(){},
+    exponentialRampToValueAtTime(v){this.value=v},
     linearRampToValueAtTime(v){this.value=v}
   })
-  const node=()=>({connect(to){return to}})
+  const node=()=>({connect(to){this.next=to;return to}})
   const ctx={
-    currentTime:0,
+    currentTime:0,sampleRate:48000,
     createGain:()=>({...node(),gain:param()}),
+    createBiquadFilter:()=>({...node(),Q:param(),frequency:param(),gain:param()}),
     createStereoPanner:()=>({...node(),pan:param()}),
-    createBufferSource:()=>({...node(),playbackRate:param(),
+    createBufferSource:()=>({...node(),context:ctx,playbackRate:param(),
       start(at,offset,duration){Object.assign(this,{at,offset,duration});sources.push(this)},
       stop(at){this.stopAt=at}})
   }
@@ -83,4 +86,43 @@ test('delayed downloads cannot replace a newer track, combat resumes past its in
   assert(sources[2].offset>4&&sources[2].offset<6)
   assert(sources[2].loop)
   score.dispose()
+})
+test('street battles swell without restarting Terminus and the score settles after combat',async()=>{
+  const {ctx,destination,sources}=graph()
+  const score=createScore(ctx,destination,()=>({duration:100}))
+  await score.change('terminus','field',0)
+  const bass=sources[0].next.next.gain
+  const volume=sources[0].next.next.next.gain
+  const opening=volume.value
+  await score.change('terminus','fight',0)
+  assert(volume.value>opening)
+  assert(bass.value>0)
+  await score.change('terminus','field',0)
+  assert.equal(volume.value,opening)
+  assert.equal(bass.value,0)
+  assert.equal(sources.length,1)
+  score.dispose()
+})
+test('every guardian has a distinct eclipse cue and both phases share the same recording',async()=>{
+  const cues=new Set()
+  for(let realm=0;realm<=5;realm++){
+    const {ctx,destination,sources}=graph()
+    let loads=0
+    const score=createScore(ctx,destination,()=>{loads++;return {duration:100}})
+    const song=musicFor(realm,true,true)
+    await score.change(song,'boss',realm)
+    ctx.currentTime=12
+    await score.change(song,'eclipse',realm)
+    await score.change(song,'eclipse',realm)
+    assert.equal(loads,1)
+    assert.equal(sources.length,2)
+    const [opening,finale]=sources
+    assert.equal(opening.buffer,finale.buffer)
+    assert(finale.offset>opening.offset&&finale.offset<100)
+    assert(finale.next.next.gain.value>opening.next.next.gain.value)
+    assert(opening.stopAt>ctx.currentTime&&opening.stopAt<ctx.currentTime+.3)
+    cues.add(song+finale.offset)
+    score.dispose()
+  }
+  assert.equal(cues.size,6)
 })

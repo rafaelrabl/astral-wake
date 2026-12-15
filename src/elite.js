@@ -151,7 +151,7 @@ function telegraph(run,e,action){
 function volley(run,e,count,spacing,yaw=e.yaw){
   for(let i=0;i<count;i++){
     const angle=yaw+(i-(count-1)*.5)*spacing
-    run.orbs.push({x:e.x,y:1.32,z:e.z,angle,t:2.7,id:run.id++})
+    run.orbs.push({x:e.x,y:e.y+1.32,z:e.z,angle,t:2.7,id:run.id++})
   }
 }
 
@@ -164,7 +164,7 @@ function contact(run,e){
       const angle=e.yaw+i*TAU/12
       const x=e.tx+sin(angle)*e.rad,z=e.tz+cos(angle)*e.rad
       if(hypot(x-run.p.x,z-run.p.z)<1.9)continue
-      run.orbs.push({x,y:1.32,z,angle,t:1.43,speed:4.55,id:run.id++})
+      run.orbs.push({x,y:e.y+1.32,z,angle,t:1.43,speed:4.55,id:run.id++})
     }
     return
   }
@@ -172,7 +172,7 @@ function contact(run,e){
     e.quake=false
     // main renders one ring at a time. Never leave an invisible older hit.
     run.pulses.length=0
-    run.pulses.push({x:e.x,z:e.z,r:0,hit:false})
+    run.pulses.push({x:e.x,y:e.y,z:e.z,r:0,hit:false})
     run.emit('quake',e)
     return
   }
@@ -183,7 +183,7 @@ function contact(run,e){
   run.emit('slam',e)
   const p=run.p
   if(hypot(p.x-e.tx,p.z-e.tz)>e.rad+.1)return
-  if(p.y>(e.blast?4:e.boss?1.83:1.28))return
+  if(p.y-e.y>(e.blast?4:e.boss?1.83:1.28))return
   const impact=e.boss?14+e.realm:e.action==='spring'?9:e.action==='rebound'?17:e.kind==='guard'?14:12
   run.hurt(impact,e.yaw)
 }

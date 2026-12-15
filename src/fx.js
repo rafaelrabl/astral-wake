@@ -51,10 +51,10 @@ export function telegraph(scene) {
   const inner=disc(ringGeo,.94)
   inner.material.color.setHex(0xffbb82)
   root.visible=false;scene.add(root)
-  return {root,update(x,z,r,t){
+  return {root,update(x,y,z,r,t){
     root.visible=t>0
     if(!root.visible)return
-    root.position.set(x,.04,z)
+    root.position.set(x,y+.04,z)
     root.scale.setScalar(r);inner.scale.setScalar(t)
   }}
 }
@@ -135,7 +135,7 @@ export function createFx(scene,hero){
   for(let i=0;i<95;i++){
     dust.push({x:rnd(-22,22),y:rnd(0,11),z:rnd(-22,22),c:i%3===0?0x85eaff:i%3===1?0xffce68:0x75b4f1,size:rnd(.035,.12)})
   }
-  function update(dt,time,cam,state){
+  function update(dt,time,cam,state,realm){
     blade(time,state.attack && state.progress>.15 && state.progress<.72,state.attack===4,state.blade)
     for(let i=pulses.length-1;i>=0;i--){
       const p=pulses[i], f=(p.t+=dt)/p.life
@@ -151,9 +151,13 @@ export function createFx(scene,hero){
       parts.setMatrixAt(count,temp.matrix)
       parts.setColorAt(count++,tint.setHex(c).multiplyScalar(intensity))
     }
+    // Keep motes in world space while following the hero up the line.
+    // Wrapping off-camera avoids moving every particle with each jump.
+    const low=realm?cam.position.y-5:0
     for (let i=0;i<dust.length;i++){
       const d=dust[i],t=time*.56+i
-      draw(d.x+state.x+Math.sin(t), (d.y+time*.21)%11,d.z+.6*Math.cos(t)+state.z,d.c,d.size,.35+1.9*Math.sin(t*1.76)**6)
+      const height=d.y+time*.21
+      draw(d.x+state.x+Math.sin(t),height-11*Math.floor((height-low)/11),d.z+.6*Math.cos(t)+state.z,d.c,d.size,.35+1.9*Math.sin(t*1.76)**6)
     }
     for(let i=particles.length-1;i>=0;i--){
       const p=particles[i], a=1-(p.age+=dt)/p.life

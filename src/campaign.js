@@ -1,6 +1,6 @@
 import {ready,launch,glide} from './skyrail.js'
 import {Run,blades,upgrades,talents} from './run.js'
-import {maps,route,tileAt,cast} from './line.js'
+import {maps,route,tileAt,heightAt,cast} from './line.js'
 import {updateTrial} from './trials.js'
 
 const {min,max,sin,cos,hypot}=Math
@@ -16,6 +16,11 @@ const scores=[
   ['imcg rhigc','cicir hggwi ircgc','cmwir gghrc','griwc ihrmc icgrg','ccigi griwc hrggr','bcr'],
   ['girhi gcmir','rgric ccgir mhgrc','cgrig rhcim','ggric ichmr rrgcg','icgcr ghrig grgmc','bgc']
 ]
+// [station, wave, captain type]. One hunt and one beacon in each world.
+// The first wave at a station always leaves room to read the arena.
+const hunts=[null,[2,3,'m'],[4,2,'c'],[1,2,'h'],[2,2,'g'],[4,3,'r']]
+const beacons=[null,[4,2],[2,3],[4,2],[1,2],[2,2]]
+const holdSeconds=5
 // Each map has a different hazard in its two outermost battles.
 export const hazards=['','High tide','Crosswind','Clock sweep','Whiteout','Solar flare']
 const tips=['','Jump the tide rings','Dodge the petal volleys','Jump the clock pulse','Watch the crossfire','Dodge the rotating rays']
@@ -56,11 +61,14 @@ export class Campaign extends Run{
   get onStairs(){return tileAt(this.map,this.p.x,this.p.z)?.kind==='step'&&!this.taken.has(2)}
   get waypoint(){
     if(this.onStairs)return {...this.map.items[2],y:this.map.items[2].y+2}
-    return {...route(this.map,this.p,this.cleared).point,y:3.3}
+    const {point}=route(this.map,this.p,this.cleared)
+    return {...point,y:point.y+3.3}
   }
   get objective(){
     if(this.ride)return 'Steer through the rings  ·  '+this.ride.points+' / 4'
     if(ready(this))return 'Jump to ride to '+this.map.rail.end.name
+    if(this.marked)return 'Defeat the crowned foe to break the wave'
+    if(this.beacon)return 'Hold the circle '+Math.ceil((1-this.beacon.charge)*holdSeconds)+'s or clear the wave'
     if(this.encounter)return 'Wave '+this.wave+' / '+this.score.length+'   ·   '+this.live.length+' left'
     if(this.onStairs)return 'Reach the lost ticket'
     const goal=route(this.map,this.p,this.cleared).goal
@@ -71,23 +79,28 @@ export class Campaign extends Run{
   get hazardTip(){return tips[this.hazard]}
   get title(){return this.encounter?.index===6?this.map.boss:this.encounter?.name}
   get onCacheRoute(){return false}
-  get floor(){return tileAt(this.map,this.p.x,this.p.z)?.y??-30}
+  floorAt(x,z){return heightAt(tileAt(this.map,x,z),x,z)}
+  get floor(){return this.floorAt(this.p.x,this.p.z)}
   save(){
-    return {...loadout(this),id:this.realm,cleared:[...this.cleared],taken:[...this.taken],chimes:[...this.chimes],
+    return {...loadout(this),layout:2,id:this.realm,cleared:[...this.cleared],taken:[...this.taken],chimes:[...this.chimes],
       checkpoint:this.checkpoint,charge:Math.floor(this.charge),hp:this.p.hp}
   }
   travel(old){
     const p=this.p
     const tile=tileAt(this.map,p.x,p.z)
-    const floor=tile?.y??-30
-    if(p.y<=floor&&old>=floor-.28&&p.vy<=0){
+    const floor=heightAt(tile,p.x,p.z)
+    // Keep feet on the grade when running or dashing downhill. Once
+    // airborne, only a descending crossing of the surface can land.
+    const onSlope=!p.airborne&&Math.abs(old-floor)<.55
+    if(tile&&p.vy<=0&&(onSlope||p.y<=floor&&old>=floor-.28)){
       if(p.airborne&&p.vy<-5)this.emit('land',p)
       p.y=floor;p.vy=0;p.jumps=0;p.airborne=false
       if(tile.kind==='step')this.lastGround={x:tile.x,y:tile.y,z:tile.z}
       else if(Math.abs(p.x-tile.x)<tile.w/2-.55&&Math.abs(p.z-tile.z)<tile.d/2-.55)
-        this.lastGround={x:p.x,y:0,z:p.z}
+        this.lastGround={x:p.x,y:floor,z:p.z}
     }else p.airborne=true
-    if(p.y<max(-4,this.lastGround.y-5)){
+    const fallFrom=tile?min(floor,this.lastGround.y):this.lastGround.y
+    if(p.y<max(-4,fallFrom-5)){
       this.backTo(this.lastGround)
       this.emit('return',p)
       return
@@ -127,15 +140,63 @@ export class Campaign extends Run{
     this.phase='battle'
     this.wave++;this.clearTime=0;this.danger=5.5
     this.p.inv=1.35
-    const {x,z}=this.encounter
+    const {x,y,z,index}=this.encounter
     const heading=Math.atan2(this.p.x-x,this.p.z-z)
     const group=this.score[this.wave-1]
+    const active=([station,wave])=>index===station&&this.wave===wave
+    const hunt=hunts[this.realm]
+    const captain=active(hunt)?group.indexOf(hunt[2]):-1
+    this.marked=null
+    this.beacon=active(beacons[this.realm])?{x,y,z,r:4.7,charge:0}:null
     this.emit('wave',this.wave)
-    for(let i=0;i<group.length;i++){
-      const a=heading+i*Math.PI*2/group.length
-      const d=group[i]==='b'?3.5:i%2?7:5.7
-      this.spawn(enemies[group[i]],x-sin(a)*d,z-cos(a)*d)
+    const formation=i=>{
+      if(captain>=0){
+        // An open V shields a stronger captain. Leave a route up either
+        // side for a player who wants to go straight for the crown.
+        if(i===captain)return [0,7.2]
+        const flank=(i-(i>captain?1:0)-(group.length-2)/2)*4.8
+        return [flank,Math.abs(flank)*.56-2.2]
+      }
+      if(this.wave===2&&!this.beacon){
+        // A pincer, with space to dodge down the middle.
+        const side=i%2?1:-1
+        return [side*8.6,(Math.floor(i/2)-.5)*6.8+side*1.7]
+      }
+      if(this.wave===3&&!this.beacon){
+        const side=(i-(group.length-1)/2)*4.8
+        return [side,7-Math.abs(side)*.76]
+      }
+      const a=(i+(this.beacon ? .5 : 0))*Math.PI*2/group.length
+      const d=this.beacon?12.3:group[i]==='b'?3.5:i%2?7:5.7
+      return [-sin(a)*d,cos(a)*d]
     }
+    for(let i=0;i<group.length;i++){
+      const [u,d]=formation(i)
+      this.spawn(enemies[group[i]],x-sin(heading)*d+cos(heading)*u,z-cos(heading)*d-sin(heading)*u)
+      if(i===captain){
+        const e=this.foes.at(-1)
+        this.marked=e
+        e.marked=true
+        e.hp=e.max=Math.round(e.max*1.65)
+      }
+    }
+  }
+  damage(e,...args){
+    super.damage(e,...args)
+    if(this.marked===e&&e.hp===0)this.releaseWave('hunt',e)
+  }
+  releaseWave(kind,{x,y,z}){
+    // Dissolving a tether defeats every linked enemy without granting
+    // additional hits, lifesteal, MP or charge for the collateral damage.
+    const linked=this.live
+    this.marked=this.beacon=this.lock=this.focus=this.comet=null
+    this.orbs.length=this.pulses.length=0
+    for(const e of linked){
+      Object.assign(e,{hp:0,mode:'dead',progress:0,duration:.4,released:true})
+      this.kills++
+      this.emit('kill',e)
+    }
+    this.emit('release',{kind,x,y,z,count:linked.length})
   }
   step(dt,input,yaw){
     if(this.paused)return
@@ -149,26 +210,31 @@ export class Campaign extends Run{
     if(this.trial&&this.phase==='battle')updateTrial(this,dt)
     if(this.hazard&&this.live.length&&this.phase==='battle'){
       this.danger-=dt
-      const {x,z}=this.encounter
+      const {x,y,z}=this.encounter
       if(this.danger<=0){
         this.danger=8.5
         if(this.hazard===1||this.hazard===3){
-          this.pulses.push({x,z,r:0,hit:false})
-          this.emit('quake',{x,z})
+          this.pulses.push({x,y,z,r:0,hit:false})
+          this.emit('quake',{x,y,z})
         }else{
           const n=this.hazard===5?14:8
           for(let i=0;i<n;i++){
             const angle=i*Math.PI*2/n+this.time
             const d=this.hazard===4?17:0
-            this.orbs.push({x:x+sin(angle)*d,y:1.32,z:z+cos(angle)*d,angle,t:3.1,id:this.id++})
+            this.orbs.push({x:x+sin(angle)*d,y:y+1.32,z:z+cos(angle)*d,angle,t:3.1,id:this.id++})
           }
-          this.emit('beam',{x,y:0,z})
+          this.emit('beam',{x,y,z})
         }
       }else if(this.danger<=1.35&&this.danger+dt>1.35)this.emit('danger',this.hazardTip)
+    }
+    if(this.beacon&&this.phase==='battle'&&this.live.length&&!this.p.airborne&&dist(this.p,this.beacon)<=this.beacon.r){
+      this.beacon.charge+=dt/holdSeconds
+      if(this.beacon.charge>=1-1e-8)this.releaseWave('beacon',this.beacon)
     }
     super.step(dt,input,yaw)
   }
   complete(){
+    this.marked=this.beacon=null
     this.lock=this.focus=this.comet=null
     this.orbs.length=this.pulses.length=this.chain=0
     if(this.wave<this.score.length){

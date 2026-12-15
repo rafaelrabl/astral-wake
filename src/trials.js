@@ -12,7 +12,7 @@ const radii=[0,1.9,2,3.8,3.15,3]
 export function startTrial(run){
   const boss=run.live.find(e=>e.boss)
   if(!boss||!run.realm||!run.encounter||run.trial)return
-  run.trial={boss,age:-2.55,step:0,score:0,marks:[],hint:''}
+  run.trial={boss,base:run.encounter.y,age:-2.55,step:0,score:0,marks:[],hint:''}
 }
 
 function resolve(run,success){
@@ -30,7 +30,7 @@ function resolve(run,success){
   run.orbs.length=0
   run.pulses.length=0
   Object.assign(boss,{mode:'recover',progress:0,duration:2.2,quake:false})
-  run.emit('resonance',{x:boss.x,y:1.55,z:boss.z})
+  run.emit('resonance',{x:boss.x,y:boss.y+1.55,z:boss.z})
   run.damage(boss,boss.max*.08,10,true)
   run.emit('trial','Guardian staggered · +25 HP · Burst ready')
 }
@@ -46,9 +46,9 @@ function begin(run,t){
   if(id<=2){
     for(const offset of id===1?[-1.3,1.3,PI]:[-1.72,1.72]){
       const a=angle+offset
-      t.marks.push({x:t.x+5.9*sin(a),z:t.z+5.9*cos(a),y:id===2?2.54:1.28})
+      t.marks.push({x:t.x+5.9*sin(a),z:t.z+5.9*cos(a),y:t.base+(id===2?2.54:1.28)})
     }
-  }else t.marks.push({x:p.x,z:p.z,y:0})
+  }else t.marks.push({x:p.x,z:p.z,y:t.base})
   run.emit('trial',names[id])
 }
 
@@ -65,7 +65,7 @@ export function updateTrial(run,dt){
   if(id<=2){
     const total=id===1?3:2
     for(const mark of t.marks){
-      if(mark.lit||distance(mark,p)>radii[id]||id===2&&p.y<1.1)continue
+      if(mark.lit||distance(mark,p)>radii[id]||id===2&&p.y-t.base<1.1)continue
       mark.lit=true;t.score++
       run.emit('resonance',mark)
     }
@@ -79,11 +79,11 @@ export function updateTrial(run,dt){
     // The brass dial follows the hero. An echo marks a fixed position, then
     // strikes there even if the hero has already run away.
     if(t.age+1e-6>=(t.step+1)*period){
-      const safe=clock?p.y>.56:distance(p,mark)>radii[id]
+      const safe=clock?p.y-t.base>.56:distance(p,mark)>radii[id]
       if(safe){
         t.score++
-        run.emit('resonance',{x:mark.x,y:.24,z:mark.z})
-      }else run.emit('slam',{tx:mark.x,tz:mark.z,rad:radii[id]})
+        run.emit('resonance',{x:mark.x,y:t.base+.24,z:mark.z})
+      }else run.emit('slam',{tx:mark.x,y:t.base,tz:mark.z,rad:radii[id]})
       t.step++
       if(t.step===3)return resolve(run,t.score>=2)
       mark.x=p.x;mark.z=p.z
@@ -96,7 +96,7 @@ export function updateTrial(run,dt){
     const inside=distance(p,goal)<radii[id]
     if(inside)t.score+=dt
     if(t.score>=2)return resolve(run,true)
-    t.goal=inside?null:{x:goal.x,y:3.75,z:goal.z}
+    t.goal=inside?null:{x:goal.x,y:t.base+3.75,z:goal.z}
     detail=Math.floor(t.score*50)+'% · '+ceil(remaining)+'s'
   }
   const prompt=id===3&&t.progress>.72?'Jump now':names[id]
@@ -194,7 +194,7 @@ function makeSeal(root){
     halo.material.uniforms.power.value=id===5?1.22:clock?.23:.87
     symbol.visible=id!==3&&id!==5
     if(!symbol.visible)return
-    symbol.position.y=echo?1.25+4*(1-t.progress):mark.y+.14*sin(time*3.1)
+    symbol.position.y=echo?1.25+4*(1-t.progress):mark.y-t.base+.14*sin(time*3.1)
     symbol.rotation.y=time*1.35
     lantern.visible=id===1
     cage.visible=id!==1
@@ -215,6 +215,7 @@ export function createTrials(scene){
     const {trial:t,realm}=run
     root.visible=!!t&&t.age>=0&&!!t.boss.hp&&run.phase==='battle'
     if(!root.visible)return
+    root.position.y=t.base
     seals.forEach((show,i)=>show(realm,t.marks[i],t,time))
   }
 }
